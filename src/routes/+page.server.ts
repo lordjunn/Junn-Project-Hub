@@ -8,6 +8,7 @@ import {
 	EVENT_CHARACTER_REWARD_POINTS,
 	EVENT_PT_TARGETS,
 	MAX_ADS_PER_DAY,
+	CHALLENGE_LIVES_PER_PLAY_OPTIONS,
 	SCORE_RANKS
 } from '#lib/calculator.ts';
 import type { BadgeReward, ScoreRank, TimeMode } from '#lib/calculator.ts';
@@ -86,6 +87,22 @@ function readBadgeRewards(formData: FormData): BadgeReward[] | null {
 	return rewards;
 }
 
+async function hasPlanNameConflict(
+	userId: string,
+	name: string,
+	exceptPlanId: string | null = null
+): Promise<boolean> {
+	const savedPlans = await getDb(env.DB)
+		.select({ id: plan.id, name: plan.name })
+		.from(plan)
+		.where(eq(plan.userId, userId));
+	const normalizedName = name.trim().toLowerCase();
+	return savedPlans.some(
+		(savedPlan) =>
+			savedPlan.id !== exceptPlanId && savedPlan.name.trim().toLowerCase() === normalizedName
+	);
+}
+
 export const load: PageServerLoad = async ({ locals, url, fetch }) => {
 	let eventDeadline: Awaited<ReturnType<typeof findCurrentHaneokaEvent>> = null;
 	let eventLookupError: string | null = null;
@@ -122,11 +139,12 @@ export const load: PageServerLoad = async ({ locals, url, fetch }) => {
 					daysRemaining: plan.daysRemaining,
 					currentChallengePoints: plan.currentChallengePoints,
 					challengeSpendThreshold: plan.challengeSpendThreshold,
+					challengeLivesPerPlay: plan.challengeLivesPerPlay,
 					currentFlames: plan.currentFlames,
 					flamesGainedPerDay: plan.flamesGainedPerDay,
 					adsPerDay: plan.adsPerDay,
 					flamesPerPlay: plan.flamesPerPlay,
-					skipFlamesUsed: plan.skipFlamesUsed
+					skipFlamesPerDay: plan.skipFlamesPerDay
 				})
 				.from(plan)
 				.where(eq(plan.userId, locals.user.id))
@@ -193,11 +211,12 @@ export const actions: Actions = {
 		const challengeScoreRank = readScoreRank(formData, 'challengeScoreRank');
 		const currentChallengePoints = readInteger(formData, 'currentChallengePoints', 0);
 		const challengeSpendThreshold = readInteger(formData, 'challengeSpendThreshold', 1);
+		const challengeLivesPerPlay = readInteger(formData, 'challengeLivesPerPlay', 1, 8);
 		const currentFlames = readInteger(formData, 'currentFlames', 0);
 		const flamesGainedPerDay = readInteger(formData, 'flamesGainedPerDay', 0);
 		const adsPerDay = readInteger(formData, 'adsPerDay', 0, MAX_ADS_PER_DAY);
 		const flamesPerPlay = readInteger(formData, 'flamesPerPlay', 1);
-		const skipFlamesUsed = readInteger(formData, 'skipFlamesUsed', 0, 16);
+		const skipFlamesPerDay = readInteger(formData, 'skipFlamesPerDay', 0, 16);
 		const badgeRewards = readBadgeRewards(formData);
 		const regularYields =
 			regularScoreRank === null ||
@@ -255,11 +274,15 @@ export const actions: Actions = {
 			challengeScoreRank === null ||
 			currentChallengePoints === null ||
 			challengeSpendThreshold === null ||
+			challengeLivesPerPlay === null ||
+			!CHALLENGE_LIVES_PER_PLAY_OPTIONS.includes(
+				challengeLivesPerPlay as (typeof CHALLENGE_LIVES_PER_PLAY_OPTIONS)[number]
+			) ||
 			currentFlames === null ||
 			flamesGainedPerDay === null ||
 			adsPerDay === null ||
 			flamesPerPlay === null ||
-			skipFlamesUsed === null ||
+			skipFlamesPerDay === null ||
 			badgeRewards === null ||
 			regularYields?.ok !== true ||
 			challengeYields?.ok !== true ||
@@ -269,6 +292,10 @@ export const actions: Actions = {
 			return fail(400, {
 				saveError: 'Enter a plan name and valid event, time, reward, flame, and bonus values.'
 			});
+		}
+
+		if (await hasPlanNameConflict(locals.user.id, name.trim(), planId)) {
+			return fail(409, { saveError: 'A saved plan already uses that name. Choose a unique name.' });
 		}
 
 		const eventPointCheckpoints = EVENT_CHARACTER_REWARD_POINTS.filter(
@@ -300,11 +327,12 @@ export const actions: Actions = {
 			badgesPerChallengeLive: challengeYields.yields.badgesPerLive,
 			currentChallengePoints,
 			challengeSpendThreshold,
+			challengeLivesPerPlay,
 			currentFlames,
 			flamesGainedPerDay,
 			adsPerDay,
 			flamesPerPlay,
-			skipFlamesUsed
+			skipFlamesPerDay
 		};
 		const database = getDb(env.DB);
 		if (planId !== null) {
@@ -319,13 +347,14 @@ export const actions: Actions = {
 			return { updated: true };
 		}
 
+		const savedPlanId = crypto.randomUUID();
 		await database.insert(plan).values({
-			id: crypto.randomUUID(),
+			id: savedPlanId,
 			userId: locals.user.id,
 			...values
 		});
 
-		return { saved: true };
+		return { saved: true, savedPlanId };
 	},
 
 	rename: async ({ locals, request }) => {
@@ -345,6 +374,10 @@ export const actions: Actions = {
 			name.trim().length > 80
 		) {
 			return fail(400, { renameError: 'Enter a plan name between 1 and 80 characters.' });
+		}
+
+		if (await hasPlanNameConflict(locals.user.id, name.trim(), id)) {
+			return fail(409, { renameError: 'Another saved plan already uses that name.' });
 		}
 
 		const updated = await getDb(env.DB)

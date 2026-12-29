@@ -119,11 +119,11 @@
 	function describePoint(point: TimelinePoint): string {
 		if (point.action === 'start') return 'Current progress';
 		if (point.action === 'end') return 'Projected at event end';
-		const liveType =
-			point.action === 'regular-live'
-				? 'regular live'
-				: 'challenge live';
-		return `Play ${numberFormat.format(point.playNumber ?? 0)} · ${liveType}`;
+		if (point.action === 'regular-live') {
+			return `Free Live #${numberFormat.format(point.playNumber ?? 0)}`;
+		}
+		const rewardMultiplier = numberFormat.format(point.challengeLives);
+		return `Challenge Live #${numberFormat.format(point.playNumber ?? 0)} (${numberFormat.format(point.challengePointsSpent)} CP spent; ${rewardMultiplier}× Event Pts and Event Badge rewards)`;
 	}
 
 	function findNearestPoint(pointerX: number, pointerY: number): {
@@ -282,7 +282,7 @@
 		{/each}
 
 		<text class="axis-title left-title" x="14" y={(top + bottom) / 2} transform="rotate(-90 14 139)">
-			{track === 'eventPoints' ? 'Event PT' : 'Badges'}
+			{track === 'eventPoints' ? 'Event Pts' : 'Event Badges'}
 		</text>
 		<text
 			class="axis-title right-title"
@@ -298,9 +298,12 @@
 		<div class="chart-readout-values">
 			{#if hoveredPoint}
 				<strong>{describePoint(hoveredPoint)} · {formatPointTime(hoveredPoint)}</strong>
-				<span>Event PT: {numberFormat.format(hoveredPoint.eventPoints)}</span>
-				<span>Badges: {numberFormat.format(hoveredPoint.eventBadges)}</span>
+				<span>Event Pts: {numberFormat.format(hoveredPoint.eventPoints)}</span>
+				<span>Event Badges: {numberFormat.format(hoveredPoint.eventBadges)}</span>
 				<span>Challenge points: {numberFormat.format(hoveredPoint.challengePoints)}</span>
+				{#if hoveredPoint.challengeLives > 0}
+					<span>Challenge Live reward multiplier: {numberFormat.format(hoveredPoint.challengeLives)}×</span>
+				{/if}
 			{:else}
 				Hover to inspect estimates. Click within 10px of a plotted point to pin it; click an empty part of the graph to clear it.
 			{/if}
@@ -313,7 +316,7 @@
 	</div>
 
 	<div class="legend">
-		<span><i class="event-key"></i>{track === 'eventPoints' ? 'Event PT (left axis)' : 'Badges (left axis)'}</span>
+		<span><i class="event-key"></i>{track === 'eventPoints' ? 'Event Pts (left axis)' : 'Event Badges (left axis)'}</span>
 		<span><i class="challenge-key"></i>Challenge points (right axis)</span>
 	</div>
 

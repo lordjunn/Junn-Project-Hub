@@ -28,31 +28,32 @@ function sampleInput(): CalculatorInput {
 		},
 		challenge: {
 			currentPoints: 1600,
-			spendThreshold: 1600
+			spendThreshold: 1600,
+			livesPerPlay: 1
 		},
 		flames: { current: 0, gainedPerDay: 0, adsPerDay: 0, flamesPerPlay: 1, adResetDays: [] },
-		skips: { flamesUsed: 0 },
+		skips: { flamesPerDay: 0 },
 		challengePointsPerRegularPlay: 50
 	};
 }
 
-describe('skip flame reservation', () => {
-	it('accepts any whole flame reservation from zero through 16', () => {
-		for (let flamesUsed = 0; flamesUsed <= 16; flamesUsed += 1) {
+describe('daily skip flame reservation', () => {
+	it('accepts any whole daily skip spend from zero through 16', () => {
+		for (let flamesPerDay = 0; flamesPerDay <= 16; flamesPerDay += 1) {
 			const input = sampleInput();
-			input.flames.current = 16;
-			input.skips.flamesUsed = flamesUsed;
+			input.flames.current = 64;
+			input.skips.flamesPerDay = flamesPerDay;
 			expect(calculateEventPlan(input).ok).toBe(true);
 		}
 
 		const input = sampleInput();
-		input.skips.flamesUsed = 17;
+		input.skips.flamesPerDay = 17;
 		expect(calculateEventPlan(input)).toMatchObject({ ok: false });
-		input.skips.flamesUsed = -1;
+		input.skips.flamesPerDay = -1;
 		expect(calculateEventPlan(input)).toMatchObject({ ok: false });
 	});
 
-	it('reserves the exact flame amount without adding skip yields or playtime', () => {
+	it('reserves the daily skip amount for each remaining event day', () => {
 		const input = sampleInput();
 		input.daysRemaining = 1;
 		input.flameDays = 0;
@@ -75,7 +76,7 @@ describe('skip flame reservation', () => {
 			flamesPerPlay: 1,
 			adResetDays: []
 		};
-		input.skips.flamesUsed = 10;
+		input.skips.flamesPerDay = 10;
 
 		const result = calculateEventPlan(input);
 
@@ -92,6 +93,34 @@ describe('skip flame reservation', () => {
 		expect(result.eventCurrency.projectedTotal).toBe(0);
 		expect(result.challengeSpend.pointsAvailable).toBe(0);
 		expect(result.timeline).toHaveLength(2);
+	});
+
+	it('deducts the daily skip spend from flame and CP projections', () => {
+		const input = sampleInput();
+		input.daysRemaining = 4;
+		input.flameDays = 4;
+		input.challenge.currentPoints = 0;
+		input.flames = {
+			current: 0,
+			gainedPerDay: 30,
+			adsPerDay: 0,
+			flamesPerPlay: 3,
+			adResetDays: []
+		};
+		input.skips.flamesPerDay = 10;
+
+		const result = calculateEventPlan(input);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.flameProjection).toMatchObject({
+			baseFlamesAvailable: 120,
+			flamesUsedForSkips: 40,
+			totalAvailable: 80,
+			regularPlayCapacity: 26,
+			regularPlaysAvailableToday: 6
+		});
+		expect(result.flameProjection.challengePointsPerDay).toBeCloseTo(1000 / 3);
 	});
 
 	it('deducts selected skip flames before calculating regular-live capacity', () => {
@@ -117,7 +146,7 @@ describe('skip flame reservation', () => {
 			flamesPerPlay: 3,
 			adResetDays: []
 		};
-		input.skips.flamesUsed = 13;
+		input.skips.flamesPerDay = 13;
 
 		const result = calculateEventPlan(input);
 
@@ -289,6 +318,8 @@ describe('calculateEventPlan', () => {
 				eventPoints: result.eventPoints.projectedTotal,
 				eventBadges: result.eventCurrency.projectedTotal,
 				challengePoints: result.challengeSpend.pointsLeft,
+				challengeLives: 0,
+				challengePointsSpent: 0,
 				action: 'end',
 				playNumber: null
 			});
@@ -310,6 +341,57 @@ describe('calculateEventPlan', () => {
 		expect(result.timeline.map(({ challengePoints }) => challengePoints)).toEqual([
 			1600, 1400, 1200, 1000, 1000
 		]);
+	});
+
+	it('bundles challenge lives into one play without reducing rewards', () => {
+		const input = sampleInput();
+		input.challenge.livesPerPlay = 8;
+
+		const result = calculateEventPlan(input);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.challengeSpend).toMatchObject({
+			runs: 8,
+			plays: 1,
+			pointsSpent: 1600,
+			pointsLeft: 0,
+			reason: 'goal'
+		});
+		expect(result.eventPoints.projectedTotal).toBe(13800);
+		expect(result.eventCurrency.projectedTotal).toBe(4120);
+		expect(result.timeline.map(({ action }) => action)).toEqual([
+			'start',
+			'challenge-live',
+			'end'
+		]);
+		expect(result.timeline[1]).toMatchObject({
+			eventPoints: 13800,
+			eventBadges: 4120,
+			challengePoints: 0,
+			challengeLives: 8,
+			challengePointsSpent: 1600
+		});
+	});
+
+	it('waits until a selected bundle is affordable', () => {
+		const input = sampleInput();
+		input.challenge.currentPoints = 1200;
+		input.challenge.livesPerPlay = 8;
+		input.eventCurrency.target = 10000;
+		input.eventPoints.target = 100000;
+
+		const result = calculateEventPlan(input);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.challengeSpend).toMatchObject({
+			runs: 0,
+			plays: 0,
+			pointsSpent: 0,
+			pointsLeft: 1200,
+			reason: 'insufficient'
+		});
 	});
 
 	it('spends below the threshold when a whole challenge live reaches a checkpoint', () => {
@@ -434,28 +516,36 @@ describe('calculateEventPlan', () => {
 		});
 	});
 
-	it('holds CP while free lives can reach the next Event PT checkpoint today', () => {
+	it('schedules free lives to reach the checkpoint before spending eligible CP', () => {
 		const input = sampleInput();
 		input.eventPoints.current = 74000;
-		input.eventPoints.target = 75000;
+		input.eventPoints.target = 100000;
 		input.eventPoints.pointsPerPlay = 250;
 		input.eventPoints.pointsPerChallengeLive = 1600;
-		input.eventPoints.checkpoints = [];
+		input.eventPoints.checkpoints = [75000];
+		input.eventCurrency.target = 10000;
 		input.challenge.currentPoints = 200;
+		input.challenge.spendThreshold = 400;
 		input.flames = { current: 0, gainedPerDay: 4, adsPerDay: 0, flamesPerPlay: 1, adResetDays: [] };
 
 		const result = calculateEventPlan(input);
 
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(result.flameProjection.plannedRegularPlays).toBe(4);
+		expect(result.flameProjection.plannedRegularPlays).toBeGreaterThanOrEqual(4);
 		expect(result.challengeSpend).toMatchObject({
-			runs: 0,
+			runs: 5,
+			plays: 5,
 			checkpointTarget: 75000,
 			regularPlaysToCheckpoint: 4,
-			pointsLeft: 400,
-			reason: 'wait-for-checkpoint'
+			pointsAvailable: 1000,
+			pointsSpent: 1000,
+			reason: 'threshold'
 		});
+		const firstChallengePlay = result.timeline.findIndex(
+			({ action }) => action === 'challenge-live'
+		);
+		expect(firstChallengePlay).toBeGreaterThan(4);
 	});
 
 	it("suggests one challenge live with today's free lives when they can reach the next checkpoint", () => {

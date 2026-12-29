@@ -64,6 +64,13 @@
       "when": 1798545354041,
       "tag": "0008_remove_unused_skip_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798545354042,
+      "tag": "0009_add_challenge_bundles_and_daily_skips",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@
 		estimateGoalCompletionDays,
 		calculateFreeLiveYields,
 		recommendFlameUsage,
+		CHALLENGE_LIVES_PER_PLAY_OPTIONS,
 		CHALLENGE_POINTS_PER_LIVE,
 		ESTIMATED_LIVE_DURATION_MINUTES,
 		EVENT_CHARACTER_REWARD_POINTS,
@@ -64,10 +65,11 @@
 		challengeScoreRank: 'B' as ScoreRank,
 		currentChallengePoints: 0,
 		challengeSpendThreshold: 1600,
+		challengeLivesPerPlay: 1,
 		currentFlames: 0,
 		flamesGainedPerDay: 30,
 		adsPerDay: 0,
-		skipFlamesUsed: 0,
+		skipFlamesPerDay: 0,
 		defaultBadgeReward: {
 			name: 'Max out character',
 			badgesPerItem: 475000,
@@ -216,9 +218,9 @@
 		rewardDrafts = [{ name: '', badgesPerItem: undefined, quantity: undefined }];
 	}
 
-	function formatEstimatedPlayTime(regularPlays: number, challengeLives: number): string {
+	function formatEstimatedPlayTime(regularPlays: number, challengePlays: number): string {
 		const totalMinutes =
-			(regularPlays + challengeLives) * ESTIMATED_LIVE_DURATION_MINUTES;
+			(regularPlays + challengePlays) * ESTIMATED_LIVE_DURATION_MINUTES;
 		const hours = Math.floor(totalMinutes / 60);
 		const minutes = totalMinutes % 60;
 		if (hours === 0) return `${minutes} min`;
@@ -228,14 +230,16 @@
 	function formatDailyRegularPlayTime(
 		flamesGained: number,
 		flamesPerPlay: number,
-		adsPerDay: number
+		adsPerDay: number,
+		skipFlamesPerDay: number
 	): string {
-		const dailyFlames = flamesGained + adsPerDay * FLAMES_PER_AD;
-		const regularLivesPerDay = dailyFlames / flamesPerPlay;
-		const minutesPerDay = Math.round(
-			regularLivesPerDay * ESTIMATED_LIVE_DURATION_MINUTES
+		const dailyFlames = Math.max(
+			0,
+			flamesGained + adsPerDay * FLAMES_PER_AD - skipFlamesPerDay
 		);
-		return `${dailyLivesFormat.format(regularLivesPerDay)} regular lives · ${numberFormat.format(minutesPerDay)} min/day`;
+		const regularLivesPerDay = Math.ceil(dailyFlames / flamesPerPlay);
+		const minutesPerDay = regularLivesPerDay * ESTIMATED_LIVE_DURATION_MINUTES;
+		return `${dailyLivesFormat.format(regularLivesPerDay)} Free Lives · ${numberFormat.format(minutesPerDay)} min/day`;
 	}
 
 	function formatGoalCompletionTime(timeDays: number): string {
@@ -269,7 +273,7 @@
 	let regularSnapshotBonusPercent = $state(DEFAULT_SETTINGS.regularSnapshotBonusPercent);
 	let regularScoreRank = $state<ScoreRank>(DEFAULT_SETTINGS.regularScoreRank);
 	let flamesPerPlay = $state(DEFAULT_SETTINGS.flamesPerPlay);
-	let skipFlamesUsed = $state<number>(DEFAULT_SETTINGS.skipFlamesUsed);
+	let skipFlamesPerDay = $state<number>(DEFAULT_SETTINGS.skipFlamesPerDay);
 	let currentBadges = $state(DEFAULT_SETTINGS.currentBadges);
 	let rewardDrafts = $state<RewardDraft[]>([{ ...DEFAULT_SETTINGS.defaultBadgeReward }]);
 	let hasRewardInput = $derived(
@@ -283,11 +287,16 @@
 	let challengeScoreRank = $state<ScoreRank>(DEFAULT_SETTINGS.challengeScoreRank);
 	let currentChallengePoints = $state(DEFAULT_SETTINGS.currentChallengePoints);
 	let challengeSpendThreshold = $state(DEFAULT_SETTINGS.challengeSpendThreshold);
+	let challengeLivesPerPlay = $state(DEFAULT_SETTINGS.challengeLivesPerPlay);
 	let currentFlames = $state(DEFAULT_SETTINGS.currentFlames);
 	let flamesGainedPerDay = $state(DEFAULT_SETTINGS.flamesGainedPerDay);
 	let adsPerDay = $state(DEFAULT_SETTINGS.adsPerDay);
 	let planName = $state('Event reward plan');
 	let editingPlanId = $state<string | null>(null);
+	let loadedPlanFingerprint = $state<string | null>(null);
+	let hasPlanChanges = $derived(
+		loadedPlanFingerprint !== null && currentPlanFingerprint() !== loadedPlanFingerprint
+	);
 	let renamingPlanId = $state<string | null>(null);
 	let renameName = $state('');
 	let renameNameInput = $state<HTMLInputElement | undefined>();
@@ -314,6 +323,56 @@
 		}
 	}
 
+	function currentPlanFingerprint(): string {
+		return JSON.stringify({
+			name: planName.trim(),
+			currentPoints,
+			targetPoints: targetPoints ?? null,
+			timeMode,
+			daysRemaining: timeMode === 'days' ? daysInput : null,
+			deadline: timeMode === 'deadline' ? deadlineInput : null,
+			regularCharacterBonusPercent,
+			regularSnapshotBonusPercent,
+			regularScoreRank,
+			flamesPerPlay,
+			currentBadges,
+			badgeRewards: rewardDrafts.map(({ name, badgesPerItem, quantity }) => ({
+				name,
+				badgesPerItem: badgesPerItem ?? null,
+				quantity: quantity ?? null
+			})),
+			challengeCharacterBonusPercent,
+			challengeSnapshotBonusPercent,
+			challengeScoreRank,
+			currentChallengePoints,
+			challengeSpendThreshold,
+			challengeLivesPerPlay,
+			currentFlames,
+			flamesGainedPerDay,
+			adsPerDay,
+			skipFlamesPerDay
+		});
+	}
+
+	function confirmDiscardPlanChanges(): boolean {
+		return (
+			!hasPlanChanges ||
+			confirm('Discard your unsaved changes to the loaded plan?')
+		);
+	}
+
+	function uniquePlanCopyName(name: string): string {
+		const existingNames = new Set(data.plans.map((plan) => plan.name.trim().toLowerCase()));
+		const baseName = `${name} copy`;
+		let candidate = baseName;
+		let suffix = 2;
+		while (existingNames.has(candidate.toLowerCase())) {
+			candidate = `${baseName} ${suffix}`;
+			suffix += 1;
+		}
+		return candidate;
+	}
+
 	function populateSavedPlan(plan: SavedPlan): void {
 		planName = plan.name;
 		currentPoints = plan.currentPoints;
@@ -337,26 +396,37 @@
 		challengeScoreRank = plan.challengeScoreRank;
 		currentChallengePoints = plan.currentChallengePoints;
 		challengeSpendThreshold = plan.challengeSpendThreshold;
+		challengeLivesPerPlay = plan.challengeLivesPerPlay;
 		currentFlames = plan.currentFlames;
 		flamesGainedPerDay = plan.flamesGainedPerDay;
 		adsPerDay = plan.adsPerDay;
-		skipFlamesUsed = plan.skipFlamesUsed;
+		skipFlamesPerDay = plan.skipFlamesPerDay;
+		loadedPlanFingerprint = currentPlanFingerprint();
 		calculatorElement?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 
 	function loadSavedPlan(plan: SavedPlan): void {
+		if (!confirmDiscardPlanChanges()) return;
 		editingPlanId = null;
 		populateSavedPlan(plan);
+		planName = uniquePlanCopyName(plan.name);
+		loadedPlanFingerprint = currentPlanFingerprint();
 	}
 
 	function editSavedPlan(plan: SavedPlan): void {
+		if (!confirmDiscardPlanChanges()) return;
 		editingPlanId = plan.id;
 		populateSavedPlan(plan);
 	}
 
 	function stopEditingPlan(): void {
-		editingPlanId = null;
-		planName = 'Event reward plan';
+		const savedPlan = data.plans.find(({ id }) => id === editingPlanId);
+		if (savedPlan) {
+			loadSavedPlan(savedPlan);
+		} else {
+			editingPlanId = null;
+			loadedPlanFingerprint = currentPlanFingerprint();
+		}
 	}
 
 	onMount(() => {
@@ -438,7 +508,7 @@
 			) {
 				return {
 					ok: false,
-					error: 'Complete each reward with a name, badge cost, and positive quantity.'
+					error: 'Complete each reward with a name, Event Badge cost, and positive quantity.'
 				};
 			}
 
@@ -482,7 +552,7 @@
 
 	let result: CalculationResult = $derived.by(() => {
 		if (typeof targetPoints !== 'number' || !Number.isSafeInteger(targetPoints)) {
-			return { ok: false, error: 'Select an Event PT target from the list.' };
+			return { ok: false, error: 'Select an Event Pts target from the list.' };
 		}
 		if (!rewardSelection.ok) return { ok: false, error: rewardSelection.error };
 		if (!regularYields.ok) return { ok: false, error: regularYields.error };
@@ -513,7 +583,8 @@
 			},
 			challenge: {
 				currentPoints: currentChallengePoints,
-				spendThreshold: challengeSpendThreshold
+				spendThreshold: challengeSpendThreshold,
+				livesPerPlay: challengeLivesPerPlay
 			},
 			flames: {
 				current: currentFlames,
@@ -522,7 +593,7 @@
 				flamesPerPlay,
 				adResetDays
 			},
-			skips: { flamesUsed: skipFlamesUsed },
+			skips: { flamesPerDay: skipFlamesPerDay },
 			challengePointsPerRegularPlay: regularYields.yields.challengePointsPerPlay
 		});
 	});
@@ -530,28 +601,33 @@
 	let challengeAdvice = $derived.by(() => {
 		if (!result.ok) return '';
 		const spend = result.challengeSpend;
-		if (spend.reason === 'complete') return 'The planned regular plays already cover both selected goals.';
+		if (spend.reason === 'complete') return 'The planned Free Lives already cover both selected goals.';
 		if (spend.reason === 'wait-for-checkpoint') {
-			return `Hold your CP for now. ${numberFormat.format(spend.regularPlaysToCheckpoint ?? 0)} regular free lives can reach the next Event PT checkpoint at ${numberFormat.format(spend.checkpointTarget ?? 0)} PT today.`;
+			return `Use ${numberFormat.format(spend.regularPlaysToCheckpoint ?? 0)} Free Lives first to reach the next Event Pts checkpoint at ${numberFormat.format(spend.checkpointTarget ?? 0)} Pts; one Challenge Live at the selected CP amount isn't affordable yet.`;
 		}
 		if (spend.reason === 'checkpoint-opportunity') {
 			const regularPlays = spend.regularPlaysToCheckpoint ?? 0;
-			const regularLivesLabel = regularPlays === 1 ? 'regular free live' : 'regular free lives';
-			return `Checkpoint opportunity: use one challenge live with ${numberFormat.format(regularPlays)} ${regularLivesLabel} to reach ${numberFormat.format(spend.checkpointTarget ?? 0)} PT. Play the free lives first; the plan reserves one challenge live for this checkpoint.`;
+			const freeLivesLabel = regularPlays === 1 ? 'Free Live' : 'Free Lives';
+			return `Checkpoint opportunity: one Challenge Live plus ${numberFormat.format(regularPlays)} ${freeLivesLabel} can reach ${numberFormat.format(spend.checkpointTarget ?? 0)} Event Pts. Use the Free Lives first; the plan reserves one Challenge Live (${numberFormat.format(challengeLivesPerPlay)}× Event Pts and Event Badge rewards) for this checkpoint.`;
+		}
+		if (spend.regularPlaysToCheckpoint !== null) {
+			const regularPlays = spend.regularPlaysToCheckpoint;
+			const freeLivesLabel = regularPlays === 1 ? 'Free Live' : 'Free Lives';
+			return `Use ${numberFormat.format(regularPlays)} ${freeLivesLabel} first to reach ${numberFormat.format(spend.checkpointTarget ?? 0)} Event Pts, then use Challenge Live ${spend.plays} time${spend.plays === 1 ? '' : 's'} as CP allows.`;
 		}
 		if (spend.reason === 'goal') {
-			return `Spend ${spend.runs} challenge live${spend.runs === 1 ? '' : 's'} to reach both goals, including CP earned from the planned regular plays.`;
+			return `Use Challenge Live ${spend.plays} time${spend.plays === 1 ? '' : 's'} to reach both goals, including CP earned from the planned Free Lives.`;
 		}
 		if (spend.reason === 'threshold') {
-			return `The projected CP balance reaches the ${numberFormat.format(challengeSpendThreshold)} CP threshold. Spend ${spend.runs} whole challenge live${spend.runs === 1 ? '' : 's'}.`;
+			return `The projected CP balance reaches the ${numberFormat.format(challengeSpendThreshold)} CP threshold. Use Challenge Live ${spend.plays} time${spend.plays === 1 ? '' : 's'}.`;
 		}
 		if (spend.reason === 'checkpoint') {
-			return `Below the CP threshold, but ${spend.runs} challenge live${spend.runs === 1 ? '' : 's'} reaches the next fixed or selected reward checkpoint.`;
+			return `Below the CP threshold, but Challenge Live ${spend.plays} time${spend.plays === 1 ? '' : 's'} can reach the next fixed or selected reward checkpoint.`;
 		}
 		if (spend.reason === 'insufficient') {
-			return `The current and projected CP balance does not cover one ${numberFormat.format(CHALLENGE_POINTS_PER_LIVE)}-CP challenge live.`;
+			return `The current and projected CP balance does not cover one Challenge Live at ${numberFormat.format(CHALLENGE_POINTS_PER_LIVE * challengeLivesPerPlay)} CP.`;
 		}
-		return `Save your CP for now. Consider spending at ${numberFormat.format(challengeSpendThreshold)} CP or when a challenge live reaches a checkpoint.`;
+		return `Save your CP for now. Consider spending at ${numberFormat.format(challengeSpendThreshold)} CP or when a Challenge Live reaches a checkpoint.`;
 	});
 
 	let flameActionAdvice = $derived.by(() => {
@@ -618,10 +694,10 @@
 </script>
 
 <svelte:head>
-	<title>Project Hub — Event Points Calculator</title>
+	<title>Project Hub — Event Pts Calculator</title>
 	<meta
 		name="description"
-		content="A rank- and event-bonus-based BanG Dream! event points, badge, and challenge-point planner."
+		content="A rank- and event-bonus-based BanG Dream! Event Pts, Event Badge, and challenge-point planner."
 	/>
 </svelte:head>
 
@@ -642,7 +718,7 @@
 		<p class="eyebrow">PROJECT 01 · BANG DREAM!</p>
 		<h1>Event reward planner</h1>
 		<p>
-			Compare Event PT and badge progress over time, estimate challenge point gains, and plan for
+			Compare Event Pts and Event Badge progress over time, estimate challenge point gains, and plan for
 			your selected rewards.
 		</p>
 	</section>
@@ -670,19 +746,19 @@
 		{/if}
 
 		<div class="input-section">
-			<h3>Event PT target and current progress</h3>
+			<h3>Event Pts target and current progress</h3>
 			<div class="fields">
 				<label>
-					<span>Current Event PT</span>
+					<span>Current Event Pts</span>
 					<input type="number" min="0" step="1" bind:value={currentPoints} />
 				</label>
 				<label>
-					<span>Target Event PT</span>
+					<span>Target Event Pts</span>
 					<select bind:value={targetPoints}>
-						<option value="">-- Select Target PT --</option>
+						<option value="">-- Select Target Pts --</option>
 						{#each EVENT_PT_TARGETS as value}
 							<option value={value}>
-								{numberFormat.format(value)} pt{eventSrTargets.has(value)
+								{numberFormat.format(value)} Pts{eventSrTargets.has(value)
 									? ' (Event SR)'
 									: ''}
 							</option>
@@ -690,7 +766,7 @@
 					</select>
 				</label>
 			</div>
-			<div class="target-quick-select" role="group" aria-label="Quick-select Event PT target">
+			<div class="target-quick-select" role="group" aria-label="Quick-select Event Pts target">
 				<span>Quick select:</span>
 				{#each quickTargetPoints as value}
 					<button
@@ -699,21 +775,21 @@
 						aria-pressed={targetPoints === value}
 						onclick={() => (targetPoints = value)}
 					>
-						{numberFormat.format(value)} pt{eventSrTargets.has(value) ? ' (Event SR)' : ''}
+						{numberFormat.format(value)} Pts{eventSrTargets.has(value) ? ' (Event SR)' : ''}
 					</button>
 				{/each}
 			</div>
 			<p class="field-note">
 				Event SR reward markers are fixed at 75,000, 125,000, 200,000, 300,000, and 525,000
-				Event PT.
+				Event Pts.
 			</p>
 		</div>
 
 		<div class="input-section">
 			<div class="subheading">
-				<h3>Regular live setup</h3>
+				<h3>Free Live setup</h3>
 				<p>
-					Character bonus scales Event PT; snapshot bonus scales badges. CP is not increased by either.
+					Character bonus scales Event Pts; snapshot bonus scales Event Badges. CP is not increased by either.
 				</p>
 			</div>
 			<div class="fields">
@@ -726,7 +802,7 @@
 					<input type="number" min="0" step="1" bind:value={regularSnapshotBonusPercent} />
 				</label>
 				<label>
-					<span>Regular live score rank</span>
+					<span>Free Live score rank</span>
 					<select bind:value={regularScoreRank}>
 						{#each SCORE_RANKS as rank}
 							<option value={rank}>{rank}</option>
@@ -734,41 +810,30 @@
 					</select>
 				</label>
 				<label>
-					<span>Flames per play</span>
+					<span>Flames per Free Live</span>
 					<input type="number" min="1" step="1" bind:value={flamesPerPlay} />
 				</label>
 			</div>
 			<p class="field-note">
-				Character bonus affects Event PT; snapshot bonus affects badge items.
+				Character bonus affects Event Pts; snapshot bonus affects Event Badge items.
 			</p>
 			{#if regularYields.ok}
 				<div class="yield-summary">
-					<span>{numberFormat.format(regularYields.yields.eventPointsPerPlay)} Event PT / regular live</span>
-					<span>{numberFormat.format(regularYields.yields.badgesPerPlay)} badges / regular live</span>
-					<span>{numberFormat.format(regularYields.yields.challengePointsPerPlay)} CP / regular live</span>
+					<span>{numberFormat.format(regularYields.yields.eventPointsPerPlay)} Event Pts / Free Live</span>
+					<span>{numberFormat.format(regularYields.yields.badgesPerPlay)} Event Badges / Free Live</span>
+					<span>{numberFormat.format(regularYields.yields.challengePointsPerPlay)} CP / Free Live</span>
 				</div>
 			{:else}
 				<p class="validation-message" role="alert">{regularYields.error}</p>
 			{/if}
-			<div class="skip-subsection">
-				<div class="fields">
-					<label>
-						<span>Flames to spend on skips</span>
-						<input type="number" min="0" max="16" step="1" bind:value={skipFlamesUsed} />
-					</label>
-				</div>
-				<p class="field-note">
-					These flames are deducted from the projected supply. The calculator does not estimate skip
-					counts or skip rewards.
-				</p>
-			</div>
+
 		</div>
 
 		<div class="input-section">
 			<div class="subheading reward-heading">
 				<div>
-					<h3>Event badge rewards</h3>
-					<p>Choose the rewards you want. Their badge costs add up to your badge goal.</p>
+					<h3>Event Badge rewards</h3>
+					<p>Choose the rewards you want. Their Event Badge costs add up to your Event Badge goal.</p>
 				</div>
 				<div class="reward-actions">
 					<button class="add-row" type="button" disabled={rewardDrafts.length >= 20} onclick={addEmptyReward}>
@@ -816,7 +881,7 @@
 							<input type="text" maxlength="80" bind:value={reward.name} />
 						</label>
 						<label>
-							<span>Badges each</span>
+							<span>Event Badges per item</span>
 							<input type="number" min="1" step="1" bind:value={reward.badgesPerItem} />
 						</label>
 						<label>
@@ -837,12 +902,12 @@
 			</div>
 
 			<label class="single-field">
-				<span>Current event badges</span>
+				<span>Current Event Badges</span>
 				<input type="number" min="0" step="1" bind:value={currentBadges} />
 			</label>
 			{#if rewardSelection.ok}
 				<p class="total-line">
-					Selected badge goal: <strong>{numberFormat.format(rewardSelection.target)}</strong>
+					Selected Event Badge goal: <strong>{numberFormat.format(rewardSelection.target)}</strong>
 				</p>
 			{:else}
 				<p class="validation-message" role="alert">{rewardSelection.error}</p>
@@ -851,10 +916,10 @@
 
 		<div class="input-section challenge-section">
 			<div class="subheading">
-				<h3>Challenge live setup</h3>
+				<h3>Challenge Live setup</h3>
 				<p>
-					One challenge live costs 200 CP. Character bonus scales Event PT; snapshot bonus scales
-					badges.
+					Choose how much CP to spend per Challenge Live. Event Pts and Event Badge rewards scale at the same rate
+					per 200 CP. Character bonus scales Event Pts; snapshot bonus scales Event Badges.
 				</p>
 			</div>
 			<div class="fields">
@@ -867,7 +932,7 @@
 					<input type="number" min="0" step="1" bind:value={challengeSnapshotBonusPercent} />
 				</label>
 				<label>
-					<span>Challenge live score rank</span>
+					<span>Challenge Live score rank</span>
 					<select bind:value={challengeScoreRank}>
 						{#each SCORE_RANKS as rank}
 							<option value={rank}>{rank}</option>
@@ -882,16 +947,33 @@
 					<span>Spend when projected CP reaches (CP)</span>
 					<input type="number" min="1" step="1" bind:value={challengeSpendThreshold} />
 				</label>
+				<label>
+					<span>CP spent per Challenge Live</span>
+					<select bind:value={challengeLivesPerPlay}>
+						{#each CHALLENGE_LIVES_PER_PLAY_OPTIONS as livesPerPlay}
+							<option value={livesPerPlay}>
+								{numberFormat.format(CHALLENGE_POINTS_PER_LIVE * livesPerPlay)} CP ·
+								{livesPerPlay}× Event Pts and Event Badge rewards
+							</option>
+						{/each}
+					</select>
+				</label>
 			</div>
 			<p class="field-note">
-				When no Event PT checkpoint is close, this is the projected CP balance that triggers
-				spending. If free lives alone can reach the next checkpoint today, the plan holds CP; if
-				one challenge live plus today's free lives can reach it, the plan suggests that instead.
+				When no Event Pts checkpoint is close, this is the projected CP balance that triggers
+				spending. If Free Lives alone can reach the next checkpoint today, the plan holds CP; if
+				one Challenge Live plus today's Free Lives can reach it, the plan suggests that instead.
 			</p>
 			{#if challengeYields.ok}
 				<div class="yield-summary">
-					<span>{numberFormat.format(challengeYields.yields.eventPointsPerLive)} Event PT / 200 CP</span>
-					<span>{numberFormat.format(challengeYields.yields.badgesPerLive)} badges / 200 CP</span>
+					<span>
+						{numberFormat.format(challengeYields.yields.eventPointsPerLive * challengeLivesPerPlay)}
+						Event Pts / Challenge Live at {numberFormat.format(CHALLENGE_POINTS_PER_LIVE * challengeLivesPerPlay)} CP
+					</span>
+					<span>
+						{numberFormat.format(challengeYields.yields.badgesPerLive * challengeLivesPerPlay)}
+						Event Badges / Challenge Live at {numberFormat.format(CHALLENGE_POINTS_PER_LIVE * challengeLivesPerPlay)} CP
+					</span>
 				</div>
 			{:else}
 				<p class="validation-message" role="alert">{challengeYields.error}</p>
@@ -901,7 +983,7 @@
 		<div class="input-section">
 			<div class="subheading">
 				<h3>Flames and event end</h3>
-				<p>One ad adds 10 flames, at most two ads per reset. Flames multiply regular live yields.</p>
+				<p>One ad adds 10 flames, at most two ads per reset. Flames multiply Free Live yields.</p>
 			</div>
 			<div class="fields">
 				<label>
@@ -911,6 +993,10 @@
 				<label>
 					<span>Flames gained per day</span>
 					<input type="number" min="0" step="1" bind:value={flamesGainedPerDay} />
+				</label>
+				<label>
+					<span>Flames spent on skips per day</span>
+					<input type="number" min="0" max="16" step="1" bind:value={skipFlamesPerDay} />
 				</label>
 				<label>
 					<span>Ads available per reset (0–{MAX_ADS_PER_DAY})</span>
@@ -942,9 +1028,10 @@
 				{/if}
 			</div>
 			<p class="field-note">
-				Date/time mode uses your local time. Daily flame gains count for each complete 24 hours;
-				ads reset at 03:00 UTC+8 (assumed). Your next reset is {nextAdResetLabel} in your browser's
-				timezone.
+				Skip flames are reserved once per remaining event day. Date/time mode uses your local time.
+				Daily flame gains count for each complete 24 hours; ads reset at 03:00 UTC+8 (assumed). Your
+				next reset is {nextAdResetLabel} in your browser's timezone. Skip counts and rewards are not
+				estimated.
 			</p>
 			{#if data.eventDeadline?.isCurrent}
 				<p class="field-note" role="status">
@@ -976,7 +1063,7 @@
 					}}
 				>
 					<ProgressTimeline
-						label="Event PT"
+						label="Event Pts"
 						track="eventPoints"
 						current={currentPoints}
 						target={targetPoints ?? 0}
@@ -998,7 +1085,7 @@
 					}}
 				>
 					<ProgressTimeline
-						label="Event badges"
+						label="Event Badges"
 						track="eventBadges"
 						current={currentBadges}
 						target={rewardSelection.ok ? rewardSelection.target : 0}
@@ -1023,14 +1110,14 @@
 				</div>
 				<div class="result-grid">
 					<div class="result-card">
-						<h4>Event badges</h4>
+						<h4>Event Badges</h4>
 						<p class="result-primary">
 							<strong>{numberFormat.format(result.eventCurrency.remaining)}</strong>
-							<span>badges to go</span>
+							<span>Event Badges to go</span>
 						</p>
 						<div class="result-details">
 							<div>
-								<span>Badges per day</span>
+								<span>Event Badges per day</span>
 								<strong>
 									{result.eventCurrency.requiredPerDay === null
 										? 'No time left'
@@ -1038,20 +1125,20 @@
 								</strong>
 							</div>
 							<div>
-								<span>Regular lives without challenge lives</span>
+								<span>Free Live count (excluding Challenge Live)</span>
 								<strong>{numberFormat.format(result.eventCurrency.estimatedRegularPlays)}</strong>
 							</div>
 						</div>
 					</div>
 					<div class="result-card">
-						<h4>Event points</h4>
+						<h4>Event Pts</h4>
 						<p class="result-primary">
 							<strong>{numberFormat.format(result.eventPoints.remaining)}</strong>
-							<span>points to go</span>
+							<span>Event Pts to go</span>
 						</p>
 						<div class="result-details">
 							<div>
-								<span>Points per day</span>
+								<span>Event Pts per day</span>
 								<strong>
 									{result.eventPoints.requiredPerDay === null
 										? 'No time left'
@@ -1059,7 +1146,7 @@
 								</strong>
 							</div>
 							<div>
-								<span>Regular lives without challenge lives</span>
+								<span>Free Live count (excluding Challenge Live)</span>
 								<strong>{numberFormat.format(result.eventPoints.estimatedRegularPlays)}</strong>
 							</div>
 						</div>
@@ -1072,9 +1159,12 @@
 						<p>{challengeAdvice}</p>
 					</div>
 					<div class="challenge-totals">
-						<span>{result.challengeSpend.runs} lives · {numberFormat.format(result.challengeSpend.pointsSpent)} CP spent</span>
-						<span>{dailyPointsFormat.format(result.flameProjection.challengePointsPerDay)} CP/day from daily flames and ads</span>
-						<span>+{numberFormat.format(result.challengeSpend.pointsEarnedFromRegularPlays)} CP from regular lives</span>
+						<span>
+							Challenge Live count: {numberFormat.format(result.challengeSpend.plays)} ·
+							{numberFormat.format(result.challengeSpend.pointsSpent)} CP spent
+						</span>
+						<span>{dailyPointsFormat.format(result.flameProjection.challengePointsPerDay)} CP/day after daily skip spend</span>
+						<span>+{numberFormat.format(result.challengeSpend.pointsEarnedFromRegularPlays)} CP from Free Lives</span>
 						<span>{numberFormat.format(result.challengeSpend.pointsAvailable)} CP before spending</span>
 						<span>{numberFormat.format(result.challengeSpend.pointsLeft)} CP left</span>
 					</div>
@@ -1086,10 +1176,10 @@
 						<p>
 							{#if result.flameProjection.canReachWithFlames}
 								The plan schedules {numberFormat.format(result.flameProjection.plannedRegularPlays)}
-								regular lives; your flame supply covers them.
+								Free Lives; your flame supply covers them.
 							{:else}
-								You need {numberFormat.format(result.flameProjection.requiredRegularPlays)} regular
-								{result.flameProjection.requiredRegularPlays === 1 ? 'live' : 'lives'}
+								You need {numberFormat.format(result.flameProjection.requiredRegularPlays)} Free
+								{result.flameProjection.requiredRegularPlays === 1 ? 'Live' : 'Lives'}
 								to reach both goals, but are short
 								<strong>{numberFormat.format(result.flameProjection.additionalFlamesNeeded)} flames</strong>
 								at the selected daily gain and ad rate.
@@ -1101,32 +1191,33 @@
 						<span>+{numberFormat.format(result.flameProjection.flamesFromAds)} from ads</span>
 						{#if result.flameProjection.flamesUsedForSkips > 0}
 							<span>
-								−{numberFormat.format(result.flameProjection.flamesUsedForSkips)} reserved for skips
+								{numberFormat.format(skipFlamesPerDay)}/day for skips · {numberFormat.format(result.flameProjection.flamesUsedForSkips)} total through the event
 							</span>
 						{/if}
 						{#if result.flameProjection.unfundedSkipFlames > 0}
 							<span>
 								{numberFormat.format(result.flameProjection.unfundedSkipFlames)} more flames needed
-								to cover the selected skip spend.
+								to fund the selected daily skips through the event.
 							</span>
 						{/if}
-						<span>{numberFormat.format(result.flameProjection.totalAvailable)} flames left for regular lives</span>
+						<span>{numberFormat.format(result.flameProjection.totalAvailable)} flames left for Free Lives</span>
 						<span>
-							{numberFormat.format(result.flameProjection.plannedRegularPlays)} regular lives planned ·
-							{numberFormat.format(result.flameProjection.regularPlayCapacity)} regular lives flame-funded
+							{numberFormat.format(result.flameProjection.plannedRegularPlays)} Free Lives planned ·
+							{numberFormat.format(result.flameProjection.regularPlayCapacity)} Free Lives flame-funded
 						</span>
 						<span>
-							Estimated play time: {formatEstimatedPlayTime(
+							Estimated live time: {formatEstimatedPlayTime(
 								result.flameProjection.plannedRegularPlays,
-								result.challengeSpend.runs
-							)} (up to {ESTIMATED_LIVE_DURATION_MINUTES} min per live)
+								result.challengeSpend.plays
+							)} (up to {ESTIMATED_LIVE_DURATION_MINUTES} min per Free Live or Challenge Live)
 						</span>
 						<span>
-							Estimated regular-live time per day: {formatDailyRegularPlayTime(
+							Estimated Free Live time per day: {formatDailyRegularPlayTime(
 								flamesGainedPerDay,
 								flamesPerPlay,
-								adsPerDay
-							)} (daily flames including ads ÷ flames per play)
+								adsPerDay,
+								skipFlamesPerDay
+							)} (daily flames + ads − skip spend, rounded up to a whole Free Live)
 						</span>
 					</div>
 				</div>
@@ -1144,23 +1235,33 @@
 		{/if}
 
 		<p class="assumption">
-			Event PT uses the character/point bonus and badges use the snapshot/item bonus; each reward
-			rounds down independently. Regular-live CP uses the rank's base CP per flame and ignores both
-			bonuses. Challenge lives cost exactly 200 CP. Selected skip flames reduce the supply available
-			for regular lives, but the calculator does not estimate skip counts, rewards, or playtime.
-			The plan counts only full-day flame gains and scheduled ad resets. Estimated play time assumes
-			up to {ESTIMATED_LIVE_DURATION_MINUTES} minutes for each planned regular and challenge live.
+			Event Pts use the character/point bonus and Event Badges use the snapshot/item bonus; each reward
+			rounds down independently. Free Live CP uses the rank's base CP per flame and ignores both
+			bonuses. Each Challenge Live costs 200, 400, 800, or 1,600 CP and awards the corresponding
+			multiple of its Event Pts and Event Badge rewards, at a constant rate per 200 CP. Skip flames are reserved daily before Free Lives are projected;
+			the calculator does not estimate skip counts or rewards. The plan counts
+			only full-day flame gains and scheduled ad resets. Estimated live time assumes up to
+			{ESTIMATED_LIVE_DURATION_MINUTES} minutes for each planned Free Live or Challenge Live.
 		</p>
 
 		{#if data.user && result.ok && rewardSelection.ok && regularYields.ok && challengeYields.ok}
-			<form
-				class="save-form"
-				method="POST"
-				action="?/save"
-				{@attach enhance(() => async ({ update }) => {
-					await update({ reset: false });
-				})}
-			>
+			{#if loadedPlanFingerprint === null || hasPlanChanges}
+				<form
+					class="save-form"
+					method="POST"
+					action="?/save"
+					{@attach enhance(() => async ({ result: actionResult, update }) => {
+						await update({ reset: false });
+						if (actionResult.type !== 'success' || !actionResult.data) return;
+						const actionData = actionResult.data;
+						if ('savedPlanId' in actionData && typeof actionData.savedPlanId === 'string') {
+							editingPlanId = actionData.savedPlanId;
+							loadedPlanFingerprint = currentPlanFingerprint();
+						} else if ('updated' in actionData && actionData.updated === true) {
+							loadedPlanFingerprint = currentPlanFingerprint();
+						}
+					})}
+				>
 				{#if editingPlanId}
 					<p class="field-note" role="status">Editing a saved plan. Save to apply your changes.</p>
 				{/if}
@@ -1207,11 +1308,12 @@
 				<input type="hidden" name="challengeScoreRank" value={challengeScoreRank} />
 				<input type="hidden" name="currentChallengePoints" value={currentChallengePoints} />
 				<input type="hidden" name="challengeSpendThreshold" value={challengeSpendThreshold} />
+				<input type="hidden" name="challengeLivesPerPlay" value={challengeLivesPerPlay} />
 				<input type="hidden" name="currentFlames" value={currentFlames} />
 				<input type="hidden" name="flamesGainedPerDay" value={flamesGainedPerDay} />
 				<input type="hidden" name="adsPerDay" value={adsPerDay} />
 				<input type="hidden" name="flamesPerPlay" value={flamesPerPlay} />
-				<input type="hidden" name="skipFlamesUsed" value={skipFlamesUsed} />
+				<input type="hidden" name="skipFlamesPerDay" value={skipFlamesPerDay} />
 				{#each rewardSelection.rewards as reward}
 					<input type="hidden" name="rewardName" value={reward.name} />
 					<input type="hidden" name="badgesPerItem" value={reward.badgesPerItem} />
@@ -1223,7 +1325,13 @@
 				{#if editingPlanId}
 					<button class="text-button" type="button" onclick={stopEditingPlan}>Stop editing</button>
 				{/if}
-			</form>
+				</form>
+			{:else}
+				<p class="field-note" role="status">This saved plan has no unsaved changes.</p>
+				{#if editingPlanId}
+					<button class="text-button" type="button" onclick={stopEditingPlan}>Stop editing</button>
+				{/if}
+			{/if}
 			{#if form?.saveError}
 				<p class="error-message" role="alert">{form.saveError}</p>
 			{/if}
@@ -1293,15 +1401,15 @@
 								{/if}
 								<p>
 									{numberFormat.format(plan.currentPoints)} / {numberFormat.format(plan.targetPoints)}
-									Event PT · {numberFormat.format(plan.currentBadges)} /
-									{numberFormat.format(plan.targetBadges)} badges · {plan.regularScoreRank}
+									Event Pts · {numberFormat.format(plan.currentBadges)} /
+									{numberFormat.format(plan.targetBadges)} Event Badges · {plan.regularScoreRank}
 									{plan.regularCharacterBonusPercent}% character +
 									{plan.regularSnapshotBonusPercent}% snapshot regular · {plan.challengeScoreRank}
 									{plan.challengeCharacterBonusPercent}% character +
 									{plan.challengeSnapshotBonusPercent}% snapshot challenge · {plan.currentChallengePoints} CP
-									· {plan.currentFlames} flames
-									{#if plan.skipFlamesUsed > 0}
-										· {plan.skipFlamesUsed} flames reserved for skips
+									· {plan.challengeLivesPerPlay}× Event Pts / Event Badge rewards · {plan.currentFlames} flames
+									{#if plan.skipFlamesPerDay > 0}
+										· {plan.skipFlamesPerDay} flames/day for skips
 									{/if}
 									· created {plan.createdAt.toLocaleString()}
 									{#if plan.updatedAt}
@@ -1321,7 +1429,15 @@
 								<button class="text-button" type="button" onclick={() => editSavedPlan(plan)}>
 									Edit plan
 								</button>
-								<form method="POST" action="?/delete">
+								<form
+									method="POST"
+									action="?/delete"
+									onsubmit={(event) => {
+										if (!confirm(`Delete “${plan.name}”? This cannot be undone.`)) {
+											event.preventDefault();
+										}
+									}}
+								>
 									<input type="hidden" name="id" value={plan.id} />
 									<button class="text-button" type="submit">Delete</button>
 								</form>

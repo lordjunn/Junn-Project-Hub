@@ -48,11 +48,12 @@ export const plan = sqliteTable(
 		pointsPerChallengeLive: integer('points_per_challenge_live').notNull().default(1),
 		currentChallengePoints: integer('current_challenge_points').notNull().default(0),
 		challengeSpendThreshold: integer('challenge_spend_threshold').notNull().default(1600),
+		challengeLivesPerPlay: integer('challenge_lives_per_play').notNull().default(1),
 		currentFlames: integer('current_flames').notNull().default(0),
 		flamesGainedPerDay: integer('flames_gained_per_day').notNull().default(0),
 		adsPerDay: integer('ads_per_day').notNull().default(0),
 		flamesPerPlay: integer('flames_per_play').notNull().default(1),
-		skipFlamesUsed: integer('skip_flames_used').notNull().default(0),
+		skipFlamesPerDay: integer('skip_flames_per_day').notNull().default(0),
 		createdAt: integer('created_at', { mode: 'timestamp_ms' })
 			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
 			.notNull(),
