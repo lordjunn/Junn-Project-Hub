@@ -4,8 +4,6 @@ import {
 	calculateEventPlan,
 	calculateFreeLiveYields,
 	estimateGoalCompletionDays,
-	getSkipCountFromFlamesUsed,
-	getSkipFlamesUsed,
 	recommendFlameUsage
 } from './calculator';
 import type { CalculatorInput } from './calculator';
@@ -33,65 +31,70 @@ function sampleInput(): CalculatorInput {
 			spendThreshold: 1600
 		},
 		flames: { current: 0, gainedPerDay: 0, adsPerDay: 0, flamesPerPlay: 1, adResetDays: [] },
-		skips: {
-			flamesUsed: 0,
-			eventPointsPerSkip: 0,
-			badgesPerSkip: 0,
-			challengePointsPerSkip: 0
-		},
+		skips: { flamesUsed: 0 },
 		challengePointsPerRegularPlay: 50
 	};
 }
 
-describe('skip assumptions', () => {
-	it('converts selected skip flame costs into the corresponding skipped-live count', () => {
-		expect([1, 2, 3].map(getSkipFlamesUsed)).toEqual([10, 13, 16]);
-		expect([0, 10, 13, 16].map((flames) => getSkipCountFromFlamesUsed(flames))).toEqual([
-			0, 1, 2, 3
-		]);
-		expect(getSkipCountFromFlamesUsed(12)).toBeNull();
+describe('skip flame reservation', () => {
+	it('accepts any whole flame reservation from zero through 16', () => {
+		for (let flamesUsed = 0; flamesUsed <= 16; flamesUsed += 1) {
+			const input = sampleInput();
+			input.flames.current = 16;
+			input.skips.flamesUsed = flamesUsed;
+			expect(calculateEventPlan(input).ok).toBe(true);
+		}
 
 		const input = sampleInput();
-		input.skips.flamesUsed = 12;
+		input.skips.flamesUsed = 17;
+		expect(calculateEventPlan(input)).toMatchObject({ ok: false });
+		input.skips.flamesUsed = -1;
 		expect(calculateEventPlan(input)).toMatchObject({ ok: false });
 	});
 
-	it('adds affordable skips to event totals and deducts their flame cost', () => {
+	it('reserves the exact flame amount without adding skip yields or playtime', () => {
 		const input = sampleInput();
+		input.daysRemaining = 1;
+		input.flameDays = 0;
 		input.eventCurrency.current = 0;
-		input.eventCurrency.target = 100;
+		input.eventCurrency.target = 14;
+		input.eventCurrency.pointsPerPlay = 1;
+		input.eventCurrency.pointsPerChallengeLive = 100;
 		input.eventCurrency.checkpoints = [];
 		input.eventPoints.current = 0;
-		input.eventPoints.target = 100;
+		input.eventPoints.target = 14;
+		input.eventPoints.pointsPerPlay = 1;
+		input.eventPoints.pointsPerChallengeLive = 100;
 		input.eventPoints.checkpoints = [];
-		input.flames.current = 10;
-		input.skips = {
-			flamesUsed: 10,
-			eventPointsPerSkip: 100,
-			badgesPerSkip: 100,
-			challengePointsPerSkip: 25
+		input.challenge.currentPoints = 0;
+		input.challengePointsPerRegularPlay = 0;
+		input.flames = {
+			current: 10,
+			gainedPerDay: 0,
+			adsPerDay: 0,
+			flamesPerPlay: 1,
+			adResetDays: []
 		};
+		input.skips.flamesUsed = 10;
 
 		const result = calculateEventPlan(input);
 
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 		expect(result.flameProjection).toMatchObject({
-			plannedSkipLives: 1,
+			baseFlamesAvailable: 10,
 			flamesUsedForSkips: 10,
 			totalAvailable: 0,
+			regularPlayCapacity: 0,
 			plannedRegularPlays: 0
 		});
-		expect(result.eventPoints.projectedTotal).toBe(100);
-		expect(result.eventCurrency.projectedTotal).toBe(100);
-		expect(result.challengeSpend).toMatchObject({
-			pointsEarnedFromSkips: 25,
-			pointsAvailable: 1625
-		});
-		expect(result.timeline.map(({ action }) => action)).toContain('skip-live');
+		expect(result.eventPoints.projectedTotal).toBe(0);
+		expect(result.eventCurrency.projectedTotal).toBe(0);
+		expect(result.challengeSpend.pointsAvailable).toBe(0);
+		expect(result.timeline).toHaveLength(2);
 	});
 
-	it('deducts skip flames from the existing pool before counting regular and skipped lives', () => {
+	it('deducts selected skip flames before calculating regular-live capacity', () => {
 		const input = sampleInput();
 		input.daysRemaining = 1;
 		input.flameDays = 0;
@@ -114,12 +117,7 @@ describe('skip assumptions', () => {
 			flamesPerPlay: 3,
 			adResetDays: []
 		};
-		input.skips = {
-			flamesUsed: 13,
-			eventPointsPerSkip: 1,
-			badgesPerSkip: 1,
-			challengePointsPerSkip: 0
-		};
+		input.skips.flamesUsed = 13;
 
 		const result = calculateEventPlan(input);
 
@@ -130,11 +128,10 @@ describe('skip assumptions', () => {
 			flamesUsedForSkips: 13,
 			totalAvailable: 37,
 			regularPlayCapacity: 12,
-			plannedRegularPlays: 12,
-			plannedSkipLives: 2
+			plannedRegularPlays: 12
 		});
-		expect(result.eventPoints.projectedTotal).toBe(14);
-		expect(result.eventCurrency.projectedTotal).toBe(14);
+		expect(result.eventPoints.projectedTotal).toBe(12);
+		expect(result.eventCurrency.projectedTotal).toBe(12);
 	});
 });
 
@@ -154,7 +151,7 @@ describe('flame guidance', () => {
 		expect(recommendFlameUsage(201, 10, 0, 5, 5)).toBeNull();
 	});
 
-	it('estimates when available flames can fund the required regular plays and skips', () => {
+	it('estimates when flames can fund regular plays and a skip flame reserve', () => {
 		expect(estimateGoalCompletionDays(2, 4, 3, 10, 3, 4, [0.5], 1)).toBe(4);
 		expect(estimateGoalCompletionDays(22, 4, 3, 10, 0, 0, [], 0)).toBe(0);
 		expect(estimateGoalCompletionDays(0, 4, 3, 10, 0, 0, [], 0)).toBeNull();

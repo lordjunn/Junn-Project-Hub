@@ -52,13 +52,11 @@ export const plan = sqliteTable(
 		flamesGainedPerDay: integer('flames_gained_per_day').notNull().default(0),
 		adsPerDay: integer('ads_per_day').notNull().default(0),
 		flamesPerPlay: integer('flames_per_play').notNull().default(1),
-		skipCount: integer('skip_count').notNull().default(0),
-		skipBonusPercent: integer('skip_bonus_percent').notNull().default(0),
-		skipSnapshotBonusPercent: integer('skip_snapshot_bonus_percent').notNull().default(0),
-		skipScoreRank: text('skip_score_rank').$type<ScoreRank>().notNull().default('B'),
+		skipFlamesUsed: integer('skip_flames_used').notNull().default(0),
 		createdAt: integer('created_at', { mode: 'timestamp_ms' })
 			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
-			.notNull()
+			.notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
 	},
 	(table) => [index('plan_user_created_idx').on(table.userId, table.createdAt)]
 );

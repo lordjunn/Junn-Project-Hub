@@ -7,7 +7,6 @@ import {
 	calculateFreeLiveYields,
 	EVENT_CHARACTER_REWARD_POINTS,
 	EVENT_PT_TARGETS,
-	getSkipCountFromFlamesUsed,
 	MAX_ADS_PER_DAY,
 	SCORE_RANKS
 } from '#lib/calculator.ts';
@@ -103,6 +102,8 @@ export const load: PageServerLoad = async ({ locals, url, fetch }) => {
 				.select({
 					id: plan.id,
 					name: plan.name,
+					createdAt: plan.createdAt,
+					updatedAt: plan.updatedAt,
 					currentPoints: plan.currentPoints,
 					targetPoints: plan.targetPoints,
 					timeMode: plan.timeMode,
@@ -125,10 +126,7 @@ export const load: PageServerLoad = async ({ locals, url, fetch }) => {
 					flamesGainedPerDay: plan.flamesGainedPerDay,
 					adsPerDay: plan.adsPerDay,
 					flamesPerPlay: plan.flamesPerPlay,
-					skipCount: plan.skipCount,
-					skipBonusPercent: plan.skipBonusPercent,
-					skipSnapshotBonusPercent: plan.skipSnapshotBonusPercent,
-					skipScoreRank: plan.skipScoreRank
+					skipFlamesUsed: plan.skipFlamesUsed
 				})
 				.from(plan)
 				.where(eq(plan.userId, locals.user.id))
@@ -200,15 +198,6 @@ export const actions: Actions = {
 		const adsPerDay = readInteger(formData, 'adsPerDay', 0, MAX_ADS_PER_DAY);
 		const flamesPerPlay = readInteger(formData, 'flamesPerPlay', 1);
 		const skipFlamesUsed = readInteger(formData, 'skipFlamesUsed', 0, 16);
-		const skipCount =
-			skipFlamesUsed === null ? null : getSkipCountFromFlamesUsed(skipFlamesUsed);
-		const skipBonusPercent = readInteger(formData, 'skipBonusPercent', 0);
-		const skipSnapshotBonusPercent = readInteger(
-			formData,
-			'skipSnapshotBonusPercent',
-			0
-		);
-		const skipScoreRank = readScoreRank(formData, 'skipScoreRank');
 		const badgeRewards = readBadgeRewards(formData);
 		const regularYields =
 			regularScoreRank === null ||
@@ -231,18 +220,6 @@ export const actions: Actions = {
 						rank: challengeScoreRank,
 						characterBonusPercent: challengeCharacterBonusPercent,
 						snapshotBonusPercent: challengeSnapshotBonusPercent
-					});
-		const skipYields =
-			skipScoreRank === null ||
-			flamesPerPlay === null ||
-			skipBonusPercent === null ||
-			skipSnapshotBonusPercent === null
-				? null
-				: calculateFreeLiveYields({
-						rank: skipScoreRank,
-						characterBonusPercent: skipBonusPercent,
-						snapshotBonusPercent: skipSnapshotBonusPercent,
-						flamesPerPlay
 					});
 		const targetBadges = badgeRewards?.reduce(
 			(total, reward) => total + reward.badgesPerItem * reward.quantity,
@@ -282,14 +259,10 @@ export const actions: Actions = {
 			flamesGainedPerDay === null ||
 			adsPerDay === null ||
 			flamesPerPlay === null ||
-			skipCount === null ||
-			skipBonusPercent === null ||
-			skipSnapshotBonusPercent === null ||
-			skipScoreRank === null ||
+			skipFlamesUsed === null ||
 			badgeRewards === null ||
 			regularYields?.ok !== true ||
 			challengeYields?.ok !== true ||
-			skipYields?.ok !== true ||
 			targetBadges === undefined ||
 			!Number.isSafeInteger(targetBadges)
 		) {
@@ -331,16 +304,13 @@ export const actions: Actions = {
 			flamesGainedPerDay,
 			adsPerDay,
 			flamesPerPlay,
-			skipCount,
-			skipBonusPercent,
-			skipSnapshotBonusPercent,
-			skipScoreRank
+			skipFlamesUsed
 		};
 		const database = getDb(env.DB);
 		if (planId !== null) {
 			const updated = await database
 				.update(plan)
-				.set(values)
+				.set({ ...values, updatedAt: new Date() })
 				.where(and(eq(plan.id, planId), eq(plan.userId, locals.user.id)))
 				.returning({ id: plan.id });
 			if (updated.length === 0) {
@@ -379,7 +349,7 @@ export const actions: Actions = {
 
 		const updated = await getDb(env.DB)
 			.update(plan)
-			.set({ name: name.trim() })
+			.set({ name: name.trim(), updatedAt: new Date() })
 			.where(and(eq(plan.id, id), eq(plan.userId, locals.user.id)))
 			.returning({ id: plan.id });
 		if (updated.length === 0) {

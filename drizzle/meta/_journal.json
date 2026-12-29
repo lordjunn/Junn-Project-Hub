@@ -43,6 +43,27 @@
       "when": 1798542060189,
       "tag": "0005_add_skip_score_rank",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798544937694,
+      "tag": "0006_save_skip_flame_amount",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798545317252,
+      "tag": "0007_add_saved_plan_updated_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798545354041,
+      "tag": "0008_remove_unused_skip_fields",
+      "breakpoints": true
     }
   ]
 }

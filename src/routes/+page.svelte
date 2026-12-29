@@ -5,8 +5,6 @@
 		calculateEventPlan,
 		estimateGoalCompletionDays,
 		calculateFreeLiveYields,
-		getSkipFlamesUsed,
-		getSkipCountFromFlamesUsed,
 		recommendFlameUsage,
 		CHALLENGE_POINTS_PER_LIVE,
 		ESTIMATED_LIVE_DURATION_MINUTES,
@@ -14,7 +12,6 @@
 		EVENT_PT_TARGETS,
 		FLAMES_PER_AD,
 		MAX_ADS_PER_DAY,
-		SKIP_FLAME_COSTS,
 		SCORE_RANKS
 	} from '#lib/calculator.ts';
 	import type { BadgeReward, CalculationResult, ScoreRank, TimeMode } from '#lib/calculator.ts';
@@ -66,11 +63,7 @@
 		currentFlames: 0,
 		flamesGainedPerDay: 30,
 		adsPerDay: 0,
-		canUseSkips: false,
-		skipFlamesUsed: 10,
-		skipBonusPercent: 100,
-		skipSnapshotBonusPercent: 100,
-		skipScoreRank: 'B' as ScoreRank,
+		skipFlamesUsed: 0,
 		defaultBadgeReward: {
 			name: 'Max out character',
 			badgesPerItem: 475000,
@@ -272,13 +265,7 @@
 	let regularSnapshotBonusPercent = $state(DEFAULT_SETTINGS.regularSnapshotBonusPercent);
 	let regularScoreRank = $state<ScoreRank>(DEFAULT_SETTINGS.regularScoreRank);
 	let flamesPerPlay = $state(DEFAULT_SETTINGS.flamesPerPlay);
-	let canUseSkips = $state(DEFAULT_SETTINGS.canUseSkips);
 	let skipFlamesUsed = $state<number>(DEFAULT_SETTINGS.skipFlamesUsed);
-	let skipBonusPercent = $state(DEFAULT_SETTINGS.skipBonusPercent);
-	let skipSnapshotBonusPercent = $state(DEFAULT_SETTINGS.skipSnapshotBonusPercent);
-	let skipScoreRank = $state<ScoreRank>(DEFAULT_SETTINGS.skipScoreRank);
-	let selectedSkipFlamesUsed = $derived(canUseSkips ? skipFlamesUsed : 0);
-	let selectedSkipCount = $derived(getSkipCountFromFlamesUsed(selectedSkipFlamesUsed) ?? 0);
 	let currentBadges = $state(DEFAULT_SETTINGS.currentBadges);
 	let rewardDrafts = $state<RewardDraft[]>([{ ...DEFAULT_SETTINGS.defaultBadgeReward }]);
 	let hasRewardInput = $derived(
@@ -297,7 +284,31 @@
 	let adsPerDay = $state(DEFAULT_SETTINGS.adsPerDay);
 	let planName = $state('Event reward plan');
 	let editingPlanId = $state<string | null>(null);
+	let renamingPlanId = $state<string | null>(null);
+	let renameName = $state('');
+	let renameNameInput = $state<HTMLInputElement | undefined>();
 	let calculatorElement: HTMLElement | undefined;
+
+	function startRenamingPlan(plan: SavedPlan): void {
+		renamingPlanId = plan.id;
+		renameName = plan.name;
+		requestAnimationFrame(() => {
+			renameNameInput?.focus();
+			renameNameInput?.select();
+		});
+	}
+
+	function cancelRenamingPlan(): void {
+		renamingPlanId = null;
+		renameName = '';
+	}
+
+	function handleRenameKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			cancelRenamingPlan();
+		}
+	}
 
 	function loadSavedPlan(plan: SavedPlan): void {
 		editingPlanId = plan.id;
@@ -326,14 +337,7 @@
 		currentFlames = plan.currentFlames;
 		flamesGainedPerDay = plan.flamesGainedPerDay;
 		adsPerDay = plan.adsPerDay;
-		canUseSkips = plan.skipCount > 0;
-		skipFlamesUsed =
-			plan.skipCount > 0
-				? getSkipFlamesUsed(plan.skipCount)
-				: DEFAULT_SETTINGS.skipFlamesUsed;
-		skipBonusPercent = plan.skipBonusPercent;
-		skipSnapshotBonusPercent = plan.skipSnapshotBonusPercent;
-		skipScoreRank = plan.skipScoreRank;
+		skipFlamesUsed = plan.skipFlamesUsed;
 		calculatorElement?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 
@@ -385,14 +389,6 @@
 			rank: regularScoreRank,
 			characterBonusPercent: regularCharacterBonusPercent,
 			snapshotBonusPercent: regularSnapshotBonusPercent,
-			flamesPerPlay
-		})
-	);
-	let skipYields = $derived(
-		calculateFreeLiveYields({
-			rank: skipScoreRank,
-			characterBonusPercent: skipBonusPercent,
-			snapshotBonusPercent: skipSnapshotBonusPercent,
 			flamesPerPlay
 		})
 	);
@@ -477,7 +473,6 @@
 		}
 		if (!rewardSelection.ok) return { ok: false, error: rewardSelection.error };
 		if (!regularYields.ok) return { ok: false, error: regularYields.error };
-		if (canUseSkips && !skipYields.ok) return { ok: false, error: skipYields.error };
 		if (!challengeYields.ok) return { ok: false, error: challengeYields.error };
 		if (!Number.isFinite(daysRemaining) || daysRemaining < 0) {
 			return { ok: false, error: 'Enter a future event end date and time or a non-negative day count.' };
@@ -514,15 +509,7 @@
 				flamesPerPlay,
 				adResetDays
 			},
-			skips: {
-				flamesUsed: selectedSkipFlamesUsed,
-				eventPointsPerSkip:
-					canUseSkips && skipYields.ok ? skipYields.yields.eventPointsPerPlay : 0,
-				badgesPerSkip:
-					canUseSkips && skipYields.ok ? skipYields.yields.badgesPerPlay : 0,
-				challengePointsPerSkip:
-					canUseSkips && skipYields.ok ? skipYields.yields.challengePointsPerPlay : 0
-			},
+			skips: { flamesUsed: skipFlamesUsed },
 			challengePointsPerRegularPlay: regularYields.yields.challengePointsPerPlay
 		});
 	});
@@ -751,59 +738,16 @@
 				<p class="validation-message" role="alert">{regularYields.error}</p>
 			{/if}
 			<div class="skip-subsection">
-				<label class="skip-toggle">
-					<input type="checkbox" bind:checked={canUseSkips} />
-					<span>Able to use skips?</span>
-				</label>
-				{#if canUseSkips}
-					<div class="fields">
-						<label>
-							<span>Skip character / point bonus (%)</span>
-							<input type="number" min="0" step="1" bind:value={skipBonusPercent} />
-						</label>
-						<label>
-							<span>Skip snapshot / item bonus (%)</span>
-							<input
-								type="number"
-								min="0"
-								step="1"
-								bind:value={skipSnapshotBonusPercent}
-							/>
-						</label>
-						<label>
-							<span>Flames to spend on skips</span>
-							<select bind:value={skipFlamesUsed}>
-								{#each SKIP_FLAME_COSTS as flames}
-									<option value={flames}>{numberFormat.format(flames)} flames</option>
-								{/each}
-							</select>
-						</label>
-						<label>
-							<span>Skip score rank</span>
-							<select bind:value={skipScoreRank}>
-								{#each SCORE_RANKS as rank}
-									<option value={rank}>{rank}</option>
-								{/each}
-							</select>
-						</label>
-					</div>
-					<p class="field-note">
-						{numberFormat.format(selectedSkipFlamesUsed)} existing flames are spent to model
-						{numberFormat.format(selectedSkipCount)} skipped free
-						{selectedSkipCount === 1 ? 'live' : 'lives'}; that amount is deducted before regular
-						lives and skips do not generate flames. Skip yields use this rank and the separate bonuses.
-						Challenge-live skips are not modeled separately.
-					</p>
-					{#if skipYields.ok}
-						<div class="yield-summary">
-							<span>{numberFormat.format(skipYields.yields.eventPointsPerPlay)} Event PT / skipped live</span>
-							<span>{numberFormat.format(skipYields.yields.badgesPerPlay)} badges / skipped live</span>
-							<span>{numberFormat.format(skipYields.yields.challengePointsPerPlay)} CP / skipped live</span>
-						</div>
-					{:else}
-						<p class="validation-message" role="alert">{skipYields.error}</p>
-					{/if}
-				{/if}
+				<div class="fields">
+					<label>
+						<span>Flames to spend on skips</span>
+						<input type="number" min="0" max="16" step="1" bind:value={skipFlamesUsed} />
+					</label>
+				</div>
+				<p class="field-note">
+					These flames are deducted from the projected supply. The calculator does not estimate skip
+					counts or skip rewards.
+				</p>
 			</div>
 		</div>
 
@@ -1118,9 +1062,6 @@
 						<span>{result.challengeSpend.runs} lives · {numberFormat.format(result.challengeSpend.pointsSpent)} CP spent</span>
 						<span>{dailyPointsFormat.format(result.flameProjection.challengePointsPerDay)} CP/day from daily flames and ads</span>
 						<span>+{numberFormat.format(result.challengeSpend.pointsEarnedFromRegularPlays)} CP from regular lives</span>
-						{#if result.challengeSpend.pointsEarnedFromSkips > 0}
-							<span>+{numberFormat.format(result.challengeSpend.pointsEarnedFromSkips)} CP from skips</span>
-						{/if}
 						<span>{numberFormat.format(result.challengeSpend.pointsAvailable)} CP before spending</span>
 						<span>{numberFormat.format(result.challengeSpend.pointsLeft)} CP left</span>
 					</div>
@@ -1143,30 +1084,27 @@
 						</p>
 					</div>
 					<div class="flame-totals">
-						<span>{numberFormat.format(result.flameProjection.baseFlamesAvailable)} total flames available before skips</span>
+						<span>{numberFormat.format(result.flameProjection.baseFlamesAvailable)} total flames available</span>
 						<span>+{numberFormat.format(result.flameProjection.flamesFromAds)} from ads</span>
-						{#if result.flameProjection.plannedSkipLives > 0}
+						{#if result.flameProjection.flamesUsedForSkips > 0}
 							<span>
-								−{numberFormat.format(result.flameProjection.flamesUsedForSkips)} existing flames for
-								{numberFormat.format(result.flameProjection.plannedSkipLives)} skips
+								−{numberFormat.format(result.flameProjection.flamesUsedForSkips)} reserved for skips
 							</span>
-						{:else if canUseSkips}
-							<span>Selected skips cannot be funded by the projected flame supply.</span>
+						{/if}
+						{#if result.flameProjection.unfundedSkipFlames > 0}
+							<span>
+								{numberFormat.format(result.flameProjection.unfundedSkipFlames)} more flames needed
+								to cover the selected skip spend.
+							</span>
 						{/if}
 						<span>{numberFormat.format(result.flameProjection.totalAvailable)} flames left for regular lives</span>
 						<span>
-							{numberFormat.format(result.flameProjection.plannedRegularPlays)} regular lives +
-							{numberFormat.format(result.flameProjection.plannedSkipLives)} skips =
-							{numberFormat.format(
-								result.flameProjection.plannedRegularPlays +
-									result.flameProjection.plannedSkipLives
-							)} total free lives planned ·
+							{numberFormat.format(result.flameProjection.plannedRegularPlays)} regular lives planned ·
 							{numberFormat.format(result.flameProjection.regularPlayCapacity)} regular lives flame-funded
 						</span>
 						<span>
 							Estimated play time: {formatEstimatedPlayTime(
-								result.flameProjection.plannedRegularPlays +
-									result.flameProjection.plannedSkipLives,
+								result.flameProjection.plannedRegularPlays,
 								result.challengeSpend.runs
 							)} (up to {ESTIMATED_LIVE_DURATION_MINUTES} min per live)
 						</span>
@@ -1195,11 +1133,10 @@
 		<p class="assumption">
 			Event PT uses the character/point bonus and badges use the snapshot/item bonus; each reward
 			rounds down independently. Regular-live CP uses the rank's base CP per flame and ignores both
-			bonuses. 						Challenge lives cost exactly 200 CP. Selected skips consume flames from the existing supply
-			before regular-live capacity is calculated; they do not add flames. Each selected skip is
-			simplified as a free live using its selected rank and separate point and snapshot bonuses.
+			bonuses. Challenge lives cost exactly 200 CP. Selected skip flames reduce the supply available
+			for regular lives, but the calculator does not estimate skip counts, rewards, or playtime.
 			The plan counts only full-day flame gains and scheduled ad resets. Estimated play time assumes
-			up to {ESTIMATED_LIVE_DURATION_MINUTES} minutes for each planned free, skipped, and challenge live.
+			up to {ESTIMATED_LIVE_DURATION_MINUTES} minutes for each planned regular and challenge live.
 		</p>
 
 		{#if data.user && result.ok && rewardSelection.ok && regularYields.ok && challengeYields.ok}
@@ -1254,18 +1191,7 @@
 				<input type="hidden" name="flamesGainedPerDay" value={flamesGainedPerDay} />
 				<input type="hidden" name="adsPerDay" value={adsPerDay} />
 				<input type="hidden" name="flamesPerPlay" value={flamesPerPlay} />
-				<input type="hidden" name="skipFlamesUsed" value={selectedSkipFlamesUsed} />
-				<input type="hidden" name="skipScoreRank" value={skipScoreRank} />
-				<input
-					type="hidden"
-					name="skipBonusPercent"
-					value={canUseSkips ? skipBonusPercent : 0}
-				/>
-				<input
-					type="hidden"
-					name="skipSnapshotBonusPercent"
-					value={canUseSkips ? skipSnapshotBonusPercent : 0}
-				/>
+				<input type="hidden" name="skipFlamesUsed" value={skipFlamesUsed} />
 				{#each rewardSelection.rewards as reward}
 					<input type="hidden" name="rewardName" value={reward.name} />
 					<input type="hidden" name="badgesPerItem" value={reward.badgesPerItem} />
@@ -1312,8 +1238,39 @@
 				<ul class="plan-list">
 					{#each data.plans as plan (plan.id)}
 						<li>
-							<div>
-								<h3>{plan.name}</h3>
+							<div class="saved-plan-info">
+								{#if renamingPlanId === plan.id}
+									<form class="rename-plan-form" method="POST" action="?/rename">
+										<input type="hidden" name="id" value={plan.id} />
+										<label class="rename-plan-name">
+											<span class="visually-hidden">Rename {plan.name}</span>
+											<input
+												bind:this={renameNameInput}
+												bind:value={renameName}
+												name="name"
+												maxlength="80"
+												required
+												aria-describedby={`rename-hint-${plan.id}`}
+												onkeydown={handleRenameKeydown}
+											/>
+										</label>
+										<button class="visually-hidden" type="submit">Save plan name</button>
+										<p class="rename-hint" id={`rename-hint-${plan.id}`}>
+											Press Enter to save or Escape to cancel.
+										</p>
+									</form>
+								{:else}
+									<h3>
+										<button
+											class="plan-title-edit"
+											type="button"
+											aria-label={`Rename ${plan.name}`}
+											onclick={() => startRenamingPlan(plan)}
+										>
+											{plan.name}
+										</button>
+									</h3>
+								{/if}
 								<p>
 									{numberFormat.format(plan.currentPoints)} / {numberFormat.format(plan.targetPoints)}
 									Event PT · {numberFormat.format(plan.currentBadges)} /
@@ -1323,10 +1280,12 @@
 									{plan.challengeCharacterBonusPercent}% character +
 									{plan.challengeSnapshotBonusPercent}% snapshot challenge · {plan.currentChallengePoints} CP
 									· {plan.currentFlames} flames
-									{#if plan.skipCount > 0}
-										· {getSkipFlamesUsed(plan.skipCount)} skip flames, {plan.skipCount} skips,
-										{plan.skipScoreRank} rank, {plan.skipBonusPercent}% character +
-										{plan.skipSnapshotBonusPercent}% snapshot
+									{#if plan.skipFlamesUsed > 0}
+										· {plan.skipFlamesUsed} flames reserved for skips
+									{/if}
+									· created {plan.createdAt.toLocaleString()}
+									{#if plan.updatedAt}
+										· updated {plan.updatedAt.toLocaleString()}
 									{/if}
 									{#if plan.timeMode === 'deadline' && plan.deadlineAt}
 										· ends {new Date(plan.deadlineAt).toLocaleString()}
@@ -1339,14 +1298,6 @@
 								<button class="text-button" type="button" onclick={() => loadSavedPlan(plan)}>
 									Edit plan
 								</button>
-								<form class="rename-plan-form" method="POST" action="?/rename">
-									<input type="hidden" name="id" value={plan.id} />
-									<label class="rename-plan-name">
-										<span class="visually-hidden">Rename {plan.name}</span>
-										<input name="name" maxlength="80" required value={plan.name} />
-									</label>
-									<button class="text-button" type="submit">Rename</button>
-								</form>
 								<form method="POST" action="?/delete">
 									<input type="hidden" name="id" value={plan.id} />
 									<button class="text-button" type="submit">Delete</button>
@@ -1523,23 +1474,9 @@
 		border-top: 1px solid #eeeaf1;
 	}
 
-	.skip-toggle {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-
-	.skip-toggle input[type='checkbox'] {
-		width: 18px;
-		min-height: 18px;
-		margin: 0;
-		padding: 0;
-		accent-color: #6944a1;
-	}
-
 	.skip-subsection .fields {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		margin-top: 16px;
+		grid-template-columns: minmax(0, 1fr);
+		max-width: 320px;
 	}
 
 	label {
@@ -1873,8 +1810,17 @@
 	}
 
 	.plan-list li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 18px;
 		padding: 17px 0;
 		border-top: 1px solid #eeeaf1;
+	}
+
+	.saved-plan-info {
+		flex: 1 1 auto;
+		min-width: 0;
 	}
 
 	.saved-plan-controls,
@@ -1885,17 +1831,28 @@
 	}
 
 	.saved-plan-controls {
-		flex: 0 1 500px;
+		flex: 0 0 auto;
 		justify-content: flex-end;
 	}
 
 	.rename-plan-name {
 		flex: 1 1 180px;
+		max-width: 320px;
 	}
 
 	.rename-plan-name input {
+		width: 100%;
 		min-height: 38px;
 		padding: 8px 10px;
+	}
+
+	.rename-plan-form {
+		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+
+	.rename-hint {
+		flex-basis: 100%;
 	}
 
 	.visually-hidden {
@@ -1911,6 +1868,23 @@
 	.plan-list h3 {
 		margin: 0 0 5px;
 		font-size: 1rem;
+	}
+
+	.plan-title-edit {
+		padding: 0;
+		border: 0;
+		border-bottom: 1px dotted transparent;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		font-weight: 700;
+		text-align: left;
+		cursor: text;
+	}
+
+	.plan-title-edit:hover,
+	.plan-title-edit:focus-visible {
+		border-bottom-color: currentColor;
 	}
 
 	.plan-list p,

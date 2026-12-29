@@ -122,9 +122,7 @@
 		const liveType =
 			point.action === 'regular-live'
 				? 'regular live'
-				: point.action === 'skip-live'
-					? 'skip live'
-					: 'challenge live';
+				: 'challenge live';
 		return `Play ${numberFormat.format(point.playNumber ?? 0)} · ${liveType}`;
 	}
 

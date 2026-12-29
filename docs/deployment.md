@@ -2,15 +2,15 @@
 
 The `Validate and deploy` workflow automates production releases:
 
-- Pull requests targeting `main` install dependencies, run `svelte-check`, and run unit tests. They do not deploy.
-- A push to `main` (or a manual run on `main`) runs those checks, applies unapplied D1 migrations, and deploys the Worker.
+- Pull requests targeting `main` install dependencies, run `svelte-check` and unit tests, and build the production app. They do not deploy.
+- A push to `main` (or a manual run on `main`) runs those checks and builds the production app. If `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_D1_DATABASE_ID` are configured, it also applies unapplied D1 migrations and deploys the Worker. Without either variable, validation still succeeds and the deploy job is skipped.
 - CI does not generate migrations. If the schema changes, run `npm run db:generate` locally and commit the generated SQL and Drizzle journal update.
 
 ## One-time setup
 
 ### D1 migration history
 
-The migration filenames and Drizzle journal were renamed before the public repository's initial commit. The `cloudflare.config.ts` binding now points to a fresh D1 database, and all six migrations have been applied there. The previous database is left untouched; its accounts and saved plans were not copied. Keep the GitHub `CLOUDFLARE_D1_DATABASE_ID` variable synchronized with the ID in `cloudflare.config.ts`. Never point this renamed migration set at a database that already ran the previous filenames, because Cloudflare may treat them as new and attempt to recreate tables or columns.
+The migration filenames and Drizzle journal were renamed before the public repository's initial commit. The `cloudflare.config.ts` binding now points to a fresh D1 database, and migrations `0000` through `0006` have been applied there. The previous database is left untouched; its accounts and saved plans were not copied. Keep the GitHub `CLOUDFLARE_D1_DATABASE_ID` variable synchronized with the ID in `cloudflare.config.ts`. Never point this renamed migration set at a database that already ran the previous filenames, because Cloudflare may treat them as new and attempt to recreate tables or columns.
 
 ### Cloudflare
 
@@ -29,7 +29,7 @@ In the repository, open **Settings → Secrets and variables → Actions** and a
 - Repository variable `CLOUDFLARE_ACCOUNT_ID`: the account ID.
 - Repository variable `CLOUDFLARE_D1_DATABASE_ID`: the D1 database UUID used by the migration command.
 
-Once these values are configured, push to `main` to validate, apply pending migrations, and deploy. Pull requests only run validation. The workflow token is available only to the deploy job and is never exposed to forked pull requests.
+Once these values are configured, push to `main` to validate, apply pending migrations, and deploy. Before they are configured, the workflow can still be tested on a pull request or push; validation runs, and deployment is skipped. Pull requests never deploy. The workflow token is available only to the deploy job and is never exposed to forked pull requests.
 
 ## Safety notes
 

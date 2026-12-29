@@ -1,0 +1,1 @@
+ALTER TABLE `plan` ADD `updated_at` integer;
