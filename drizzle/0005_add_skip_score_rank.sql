@@ -1,0 +1,1 @@
+ALTER TABLE `plan` ADD `skip_score_rank` text DEFAULT 'B' NOT NULL;

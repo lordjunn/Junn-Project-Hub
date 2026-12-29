@@ -1,0 +1,39 @@
+# GitHub Actions deployment
+
+The `Validate and deploy` workflow automates production releases:
+
+- Pull requests targeting `main` install dependencies, run `svelte-check`, and run unit tests. They do not deploy.
+- A push to `main` (or a manual run on `main`) runs those checks, applies unapplied D1 migrations, and deploys the Worker.
+- CI does not generate migrations. If the schema changes, run `npm run db:generate` locally and commit the generated SQL and Drizzle journal update.
+
+## One-time setup
+
+### D1 migration history
+
+The migration filenames and Drizzle journal were renamed before the public repository's initial commit. The `cloudflare.config.ts` binding now points to a fresh D1 database, and all six migrations have been applied there. The previous database is left untouched; its accounts and saved plans were not copied. Keep the GitHub `CLOUDFLARE_D1_DATABASE_ID` variable synchronized with the ID in `cloudflare.config.ts`. Never point this renamed migration set at a database that already ran the previous filenames, because Cloudflare may treat them as new and attempt to recreate tables or columns.
+
+### Cloudflare
+
+1. Create a Cloudflare API token restricted to the account that owns this Worker. Grant **Workers: Edit** and **D1: Edit** permissions so CI can deploy the Worker and apply migrations. Do not put the token in the repository.
+2. Find the Cloudflare account ID in the dashboard.
+3. Use the D1 database ID from `cloudflare.config.ts`.
+4. Confirm the Worker has its runtime secrets under **Workers & Pages → junn-project-hub → Settings → Variables and Secrets**:
+   - `ORIGIN` must exactly match the production HTTPS URL. The current URL is `https://junn-project-hub.lordjunn.workers.dev`; if the account's Workers subdomain changes, update this secret too.
+   - `BETTER_AUTH_SECRET` must be a high-entropy secret. Keep it in Cloudflare, not in GitHub or the repository.
+
+### GitHub
+
+In the repository, open **Settings → Secrets and variables → Actions** and add:
+
+- Repository secret `CLOUDFLARE_API_TOKEN`: the token created above.
+- Repository variable `CLOUDFLARE_ACCOUNT_ID`: the account ID.
+- Repository variable `CLOUDFLARE_D1_DATABASE_ID`: the D1 database UUID used by the migration command.
+
+Once these values are configured, push to `main` to validate, apply pending migrations, and deploy. Pull requests only run validation. The workflow token is available only to the deploy job and is never exposed to forked pull requests.
+
+## Safety notes
+
+- CI applies D1 migrations before deploying the Worker, so schema changes should be additive and compatible with the currently running app until deployment finishes.
+- Review destructive or data-transforming migrations carefully before merging; the migration step changes the production database.
+- A failed validation prevents both the migration and deployment steps from running.
+- If you use a different Cloudflare account or D1 database, update the GitHub variables and the binding in `cloudflare.config.ts` together.

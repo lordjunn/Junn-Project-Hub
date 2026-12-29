@@ -1,0 +1,576 @@
+<script lang="ts">
+	import type { TimelinePoint, TimeMode } from '#lib/calculator.ts';
+
+	interface Milestone {
+		value: number;
+		label: string;
+	}
+
+	interface Props {
+		label: string;
+		track: 'eventPoints' | 'eventBadges';
+		current: number;
+		target: number;
+		projected: number;
+		points: TimelinePoint[];
+		checkpoints: Milestone[];
+		durationDays: number;
+		timeMode: TimeMode;
+		startTimestamp: number;
+		expanded: boolean;
+		onToggleExpand: () => void;
+	}
+
+	let {
+		label,
+		track,
+		current,
+		target,
+		projected,
+		points,
+		checkpoints,
+		durationDays,
+		timeMode,
+		startTimestamp,
+		expanded,
+		onToggleExpand
+	}: Props = $props();
+
+	const left = 78;
+	const right = 590;
+	const top = 28;
+	const bottom = 250;
+	const viewBoxWidth = 680;
+	const viewBoxHeight = 310;
+	const numberFormat = new Intl.NumberFormat('en-US');
+	const eventValue = (point: TimelinePoint) =>
+		track === 'eventPoints' ? point.eventPoints : point.eventBadges;
+	let hoveredIndex = $state<number | null>(null);
+	let lockedIndex = $state<number | null>(null);
+	let hoveredPoint = $derived(
+		hoveredIndex === null ? null : (points[hoveredIndex] ?? null)
+	);
+	let maxEvent = $derived(
+		Math.max(0, target, projected, ...points.map(eventValue), ...checkpoints.map(({ value }) => value))
+	);
+	let maxChallenge = $derived(
+		Math.max(200, ...points.map((point) => point.challengePoints))
+	);
+	const x = (timeDays: number) =>
+		left + ((right - left) * timeDays) / Math.max(durationDays, 0.0001);
+	const yEvent = (value: number) => bottom - ((bottom - top) * value) / Math.max(maxEvent, 1);
+	const yChallenge = (value: number) => bottom - ((bottom - top) * value) / maxChallenge;
+	let eventLine = $derived.by(() => {
+		const coordinates: string[] = [];
+		for (let index = 0; index < points.length; index += 1) {
+			const point = points[index];
+			if (!point) continue;
+			const pointX = x(point.timeDays);
+			const previous = points[index - 1];
+			if (previous) coordinates.push(`${pointX},${yEvent(eventValue(previous))}`);
+			coordinates.push(`${pointX},${yEvent(eventValue(point))}`);
+		}
+
+		return coordinates.join(' ');
+	});
+	let challengeLine = $derived.by(() => {
+		const coordinates: string[] = [];
+		for (let index = 0; index < points.length; index += 1) {
+			const point = points[index];
+			if (!point) continue;
+			const pointX = x(point.timeDays);
+			const previous = points[index - 1];
+			if (previous) coordinates.push(`${pointX},${yChallenge(previous.challengePoints)}`);
+			coordinates.push(`${pointX},${yChallenge(point.challengePoints)}`);
+		}
+
+		return coordinates.join(' ');
+	});
+	let xTicks = $derived.by(() => {
+		if (durationDays <= 0) return [{ timeDays: 0, label: 'Now' }];
+		const midpoint = durationDays / 2;
+		const middleLabel =
+			timeMode === 'days'
+				? `${numberFormat.format(Math.floor(midpoint))}d`
+				: new Intl.DateTimeFormat(undefined, {
+						month: 'short',
+						day: 'numeric',
+						hour: 'numeric'
+					}).format(new Date(startTimestamp + midpoint * 86400000));
+		return [
+			{ timeDays: 0, label: 'Now' },
+			{ timeDays: midpoint, label: middleLabel },
+			{ timeDays: durationDays, label: timeMode === 'deadline' ? 'Event ends' : 'End' }
+		];
+	});
+
+	function formatPointTime(point: TimelinePoint): string {
+		if (point.action === 'start') return 'Now';
+		if (point.action === 'end') return timeMode === 'deadline' ? 'Event ends' : 'End';
+		if (timeMode === 'days') return `${numberFormat.format(Math.floor(point.timeDays))}d`;
+
+		return new Intl.DateTimeFormat(undefined, {
+			month: 'short',
+			day: 'numeric',
+			hour: 'numeric'
+		}).format(new Date(startTimestamp + point.timeDays * 86400000));
+	}
+
+	function describePoint(point: TimelinePoint): string {
+		if (point.action === 'start') return 'Current progress';
+		if (point.action === 'end') return 'Projected at event end';
+		const liveType =
+			point.action === 'regular-live'
+				? 'regular live'
+				: point.action === 'skip-live'
+					? 'skip live'
+					: 'challenge live';
+		return `Play ${numberFormat.format(point.playNumber ?? 0)} · ${liveType}`;
+	}
+
+	function findNearestPoint(pointerX: number, pointerY: number): {
+		index: number;
+		distance: number;
+	} {
+		let closestIndex = 0;
+		let closestDistance = Number.POSITIVE_INFINITY;
+		for (let index = 0; index < points.length; index += 1) {
+			const point = points[index];
+			if (!point) continue;
+			const horizontalDistance = x(point.timeDays) - pointerX;
+			const eventDistance =
+				horizontalDistance ** 2 + (yEvent(eventValue(point)) - pointerY) ** 2;
+			const challengeDistance =
+				horizontalDistance ** 2 + (yChallenge(point.challengePoints) - pointerY) ** 2;
+			const distance = Math.min(eventDistance, challengeDistance);
+			if (distance < closestDistance) {
+				closestDistance = distance;
+				closestIndex = index;
+			}
+		}
+
+		return { index: closestIndex, distance: closestDistance };
+	}
+
+	function handlePointerMove(event: PointerEvent, svg: SVGSVGElement): void {
+		if (lockedIndex !== null) {
+			hoveredIndex = lockedIndex;
+			return;
+		}
+		if (points.length === 0) return;
+		const bounds = svg.getBoundingClientRect();
+		if (bounds.width === 0 || bounds.height === 0) return;
+
+		const pointerX = ((event.clientX - bounds.left) / bounds.width) * viewBoxWidth;
+		const pointerY = ((event.clientY - bounds.top) / bounds.height) * viewBoxHeight;
+		if (pointerX < left || pointerX > right || pointerY < top || pointerY > bottom) {
+			hoveredIndex = null;
+			return;
+		}
+
+		hoveredIndex = findNearestPoint(pointerX, pointerY).index;
+	}
+
+	function handleChartClick(event: MouseEvent, svg: SVGSVGElement): void {
+		const bounds = svg.getBoundingClientRect();
+		if (bounds.width === 0 || bounds.height === 0 || points.length === 0) return;
+		const pointerX = ((event.clientX - bounds.left) / bounds.width) * viewBoxWidth;
+		const pointerY = ((event.clientY - bounds.top) / bounds.height) * viewBoxHeight;
+		if (pointerX < left || pointerX > right || pointerY < top || pointerY > bottom) {
+			lockedIndex = null;
+			hoveredIndex = null;
+			return;
+		}
+
+		const nearestPoint = findNearestPoint(pointerX, pointerY);
+		const tolerance = (10 / bounds.width) * viewBoxWidth;
+		if (nearestPoint.distance > tolerance ** 2) {
+			lockedIndex = null;
+			hoveredIndex = null;
+			return;
+		}
+		lockedIndex = nearestPoint.index;
+		hoveredIndex = lockedIndex;
+	}
+
+	function clearLockedPoint(): void {
+		lockedIndex = null;
+		hoveredIndex = null;
+	}
+
+	function attachChartHover(svg: SVGSVGElement) {
+		const onPointerMove = (event: PointerEvent) => handlePointerMove(event, svg);
+		const onPointerLeave = () => {
+			if (lockedIndex === null) hoveredIndex = null;
+		};
+		const onClick = (event: MouseEvent) => handleChartClick(event, svg);
+		svg.addEventListener('pointermove', onPointerMove);
+		svg.addEventListener('pointerleave', onPointerLeave);
+		svg.addEventListener('click', onClick);
+		return () => {
+			svg.removeEventListener('pointermove', onPointerMove);
+			svg.removeEventListener('pointerleave', onPointerLeave);
+			svg.removeEventListener('click', onClick);
+		};
+	}
+</script>
+
+<section class="chart-card" aria-label={`${label} and challenge points over time`}>
+	<div class="chart-heading">
+		<div>
+			<p class="eyebrow">{label}</p>
+			<h3>{numberFormat.format(current)} <span>/ {numberFormat.format(target)}</span></h3>
+		</div>
+	<div class="chart-actions">
+		<p class="projected">Projected: <strong>{numberFormat.format(projected)}</strong></p>
+		<button
+			class="chart-layout-button"
+			type="button"
+			aria-pressed={expanded}
+			onclick={onToggleExpand}
+		>
+			{expanded ? 'Exit expanded view' : 'Expand chart'}
+		</button>
+	</div>
+	</div>
+
+	<svg
+		class="chart"
+		viewBox="0 0 680 310"
+		role="img"
+		aria-label={`${label} and challenge points projected over ${numberFormat.format(durationDays)} days`}
+		{@attach attachChartHover}
+	>
+		{#each [0, 0.5, 1] as fraction}
+			<line
+				class="grid-line"
+				x1={left}
+				y1={bottom - (bottom - top) * fraction}
+				x2={right}
+				y2={bottom - (bottom - top) * fraction}
+			/>
+			<text class="axis-value left-value" x={left - 10} y={bottom - (bottom - top) * fraction + 4}>
+				{numberFormat.format(Math.round(maxEvent * fraction))}
+			</text>
+			<text class="axis-value right-value" x={right + 10} y={bottom - (bottom - top) * fraction + 4}>
+				{numberFormat.format(Math.round(maxChallenge * fraction))}
+			</text>
+		{/each}
+
+		<line class="goal-line" x1={left} y1={yEvent(target)} x2={right} y2={yEvent(target)} />
+		{#each checkpoints as checkpoint}
+			<line
+				class="milestone-line"
+				x1={left}
+				y1={yEvent(checkpoint.value)}
+				x2={right}
+				y2={yEvent(checkpoint.value)}
+			/>
+		{/each}
+
+		<polyline class="event-line" points={eventLine} />
+		<polyline class="challenge-line" points={challengeLine} />
+		{#if hoveredPoint}
+			<line class="hover-line" x1={x(hoveredPoint.timeDays)} y1={top} x2={x(hoveredPoint.timeDays)} y2={bottom} />
+			<circle class="hover-event-point" cx={x(hoveredPoint.timeDays)} cy={yEvent(eventValue(hoveredPoint))} r="5" />
+			<circle class="hover-challenge-point" cx={x(hoveredPoint.timeDays)} cy={yChallenge(hoveredPoint.challengePoints)} r="5" />
+		{/if}
+
+		{#each xTicks as tick}
+			<line class="x-tick" x1={x(tick.timeDays)} y1={bottom} x2={x(tick.timeDays)} y2={bottom + 5} />
+			<text class="time-label" x={x(tick.timeDays)} y={bottom + 23} text-anchor="middle">
+				{tick.label}
+			</text>
+		{/each}
+
+		<text class="axis-title left-title" x="14" y={(top + bottom) / 2} transform="rotate(-90 14 139)">
+			{track === 'eventPoints' ? 'Event PT' : 'Badges'}
+		</text>
+		<text
+			class="axis-title right-title"
+			x="665"
+			y={(top + bottom) / 2}
+			transform="rotate(90 665 139)"
+		>
+			Challenge points
+		</text>
+	</svg>
+
+	<div class="chart-readout" role="status" aria-live="polite">
+		<div class="chart-readout-values">
+			{#if hoveredPoint}
+				<strong>{describePoint(hoveredPoint)} · {formatPointTime(hoveredPoint)}</strong>
+				<span>Event PT: {numberFormat.format(hoveredPoint.eventPoints)}</span>
+				<span>Badges: {numberFormat.format(hoveredPoint.eventBadges)}</span>
+				<span>Challenge points: {numberFormat.format(hoveredPoint.challengePoints)}</span>
+			{:else}
+				Hover to inspect estimates. Click within 10px of a plotted point to pin it; click an empty part of the graph to clear it.
+			{/if}
+		</div>
+		{#if lockedIndex !== null}
+			<button class="chart-clear-button" type="button" onclick={clearLockedPoint}>
+				Clear selection
+			</button>
+		{/if}
+	</div>
+
+	<div class="legend">
+		<span><i class="event-key"></i>{track === 'eventPoints' ? 'Event PT (left axis)' : 'Badges (left axis)'}</span>
+		<span><i class="challenge-key"></i>Challenge points (right axis)</span>
+	</div>
+
+	{#if checkpoints.length > 0}
+		<ul class="milestones">
+			{#each checkpoints as checkpoint}
+				<li>{checkpoint.label}: {numberFormat.format(checkpoint.value)}</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
+
+<style>
+	.chart-card {
+		min-width: 0;
+		padding: 20px;
+		border: 1px solid #e8e3ed;
+		border-radius: 14px;
+		background: #fff;
+	}
+
+	.chart-heading {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.chart-actions {
+		display: grid;
+		justify-items: end;
+		gap: 8px;
+	}
+
+	.chart-layout-button,
+	.chart-clear-button {
+		padding: 6px 10px;
+		border: 1px solid #d8d0e3;
+		border-radius: 8px;
+		background: #fff;
+		color: #51377b;
+		font: inherit;
+		font-size: 0.75rem;
+		font-weight: 650;
+		cursor: pointer;
+	}
+
+	.eyebrow {
+		margin: 0 0 7px;
+		color: #6b5b7f;
+		font-size: 0.72rem;
+		font-weight: 750;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+	}
+
+	h3 {
+		margin: 0;
+		font-size: 1.35rem;
+		letter-spacing: -0.045em;
+	}
+
+	h3 span,
+	.projected {
+		color: #77717d;
+		font-size: 0.85rem;
+		font-weight: 500;
+		letter-spacing: 0;
+	}
+
+	.projected {
+		margin: 0;
+		text-align: right;
+	}
+
+	.projected strong {
+		color: #211f26;
+	}
+
+	.chart {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 12px;
+		overflow: visible;
+		font-family: inherit;
+	}
+
+	.chart:hover {
+		cursor: crosshair;
+	}
+
+	.grid-line {
+		stroke: #e9e5ed;
+		stroke-width: 1;
+	}
+
+	.axis-value,
+	.time-label,
+	.axis-title {
+		fill: #77717d;
+		font-size: 11px;
+	}
+
+	.left-value {
+		text-anchor: end;
+	}
+
+	.right-value {
+		text-anchor: start;
+	}
+
+	.goal-line {
+		stroke: #a4a0aa;
+		stroke-dasharray: 4 4;
+		stroke-width: 1.5;
+	}
+
+	.milestone-line {
+		stroke: #d3c4e6;
+		stroke-dasharray: 2 5;
+		stroke-width: 1;
+	}
+
+	.event-line,
+	.challenge-line {
+		fill: none;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		stroke-width: 3;
+	}
+
+	.event-line {
+		stroke: #6944a1;
+	}
+
+	.challenge-line {
+		stroke: #d56a24;
+	}
+
+	.hover-line {
+		stroke: #837b8a;
+		stroke-dasharray: 3 4;
+		stroke-width: 1;
+		pointer-events: none;
+	}
+
+	.hover-event-point,
+	.hover-challenge-point {
+		stroke: #fff;
+		stroke-width: 2;
+		pointer-events: none;
+	}
+
+	.hover-event-point {
+		fill: #6944a1;
+	}
+
+	.hover-challenge-point {
+		fill: #d56a24;
+	}
+
+	.chart-readout {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 5px 14px;
+		min-height: 1.25rem;
+		margin: 4px 0 7px 36px;
+		color: #625c68;
+		font-size: 0.76rem;
+	}
+
+	.chart-readout-values {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 5px 14px;
+	}
+
+	.chart-readout strong {
+		color: #211f26;
+	}
+
+	.x-tick {
+		stroke: #9d98a4;
+		stroke-width: 1;
+	}
+
+	.axis-title {
+		font-size: 10px;
+		font-weight: 700;
+		text-anchor: middle;
+	}
+
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14px 20px;
+		margin: 4px 0 0 36px;
+		color: #625c68;
+		font-size: 0.76rem;
+	}
+
+	.legend span {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+	}
+
+	.legend i {
+		width: 15px;
+		height: 3px;
+		border-radius: 2px;
+	}
+
+	.event-key {
+		background: #6944a1;
+	}
+
+	.challenge-key {
+		background: #d56a24;
+	}
+
+	.milestones {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 16px;
+		margin: 13px 0 0 36px;
+		padding: 0;
+		color: #68636d;
+		font-size: 0.75rem;
+		list-style: none;
+	}
+
+	@media (max-width: 560px) {
+		.chart-card {
+			padding: 14px;
+		}
+
+		.legend,
+		.chart-readout,
+		.milestones {
+			margin-left: 0;
+		}
+
+		.chart-heading {
+			flex-direction: column;
+		}
+
+		.chart-actions {
+			justify-items: start;
+		}
+
+		.projected {
+			text-align: left;
+		}
+	}
+</style>

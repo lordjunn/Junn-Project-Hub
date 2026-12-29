@@ -1,0 +1,949 @@
+export const CHALLENGE_POINTS_PER_LIVE = 200;
+export const ESTIMATED_LIVE_DURATION_MINUTES = 5;
+export const FLAMES_PER_AD = 10;
+export const MAX_ADS_PER_DAY = 2;
+export const SKIP_FLAME_COSTS = [10, 13, 16] as const;
+export const MAX_SKIP_LIVES = SKIP_FLAME_COSTS.length;
+export const SCORE_RANKS = ['D', 'C', 'B', 'A', 'S', 'SS'] as const;
+export const EVENT_CHARACTER_REWARD_POINTS = [75000, 125000, 200000, 300000, 525000] as const;
+const eventCharacterRewardPointSet = new Set<number>(EVENT_CHARACTER_REWARD_POINTS);
+export const EVENT_PT_TARGETS = [
+	500, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 12000, 14000, 16000,
+	18000, 20000, 22000, 24000, 27000, 30000, 35000, 40000, 45000, 50000, 55000, 60000,
+	65000, 70000, 75000, 80000, 85000, 90000, 100000, 105000, 110000, 115000, 120000,
+	125000, 130000, 135000, 140000, 145000, 150000, 155000, 160000, 165000, 170000, 175000,
+	180000, 185000, 190000, 195000, 200000, 210000, 220000, 230000, 240000, 250000, 260000,
+	270000, 280000, 290000, 300000, 330000, 375000, 450000, 525000, 600000, 675000, 750000,
+	825000, 900000, 1000000, 1250000, 1500000, 2000000
+] as const;
+
+export type ScoreRank = (typeof SCORE_RANKS)[number];
+export type TimeMode = 'days' | 'deadline';
+
+export function getSkipFlamesUsed(skipCount: number): number {
+	return skipCount === 0 ? 0 : (SKIP_FLAME_COSTS[skipCount - 1] ?? Number.NaN);
+}
+
+export function getSkipCountFromFlamesUsed(flamesUsed: number): number | null {
+	const supportedCosts = [0, ...SKIP_FLAME_COSTS];
+	const index = supportedCosts.indexOf(flamesUsed);
+	return index === -1 ? null : index;
+}
+
+export interface FlameUsageRecommendation {
+	flamesGainedPerDay: number;
+	adsPerDay: number;
+}
+
+export function recommendFlameUsage(
+	shortfall: number,
+	flamesGainedPerDay: number,
+	adsPerDay: number,
+	flameDays: number,
+	adResetCount: number
+): FlameUsageRecommendation | null {
+	if (shortfall <= 0) return null;
+
+	for (let recommendedAds = adsPerDay + 1; recommendedAds <= MAX_ADS_PER_DAY; recommendedAds += 1) {
+		const extraAdFlames =
+			adResetCount * (recommendedAds - adsPerDay) * FLAMES_PER_AD;
+		if (extraAdFlames >= shortfall) {
+			return { flamesGainedPerDay, adsPerDay: recommendedAds };
+		}
+	}
+
+	if (flamesGainedPerDay > 30 || flameDays <= 0) return null;
+
+	const remainingAfterMaxAds =
+		shortfall - (MAX_ADS_PER_DAY - adsPerDay) * adResetCount * FLAMES_PER_AD;
+	const extraFlamesPerDay = Math.ceil(Math.max(0, remainingAfterMaxAds) / flameDays);
+	const recommendedFlamesPerDay = flamesGainedPerDay + extraFlamesPerDay;
+	if (recommendedFlamesPerDay > 30) return null;
+
+	return {
+		flamesGainedPerDay: recommendedFlamesPerDay,
+		adsPerDay: MAX_ADS_PER_DAY
+	};
+}
+
+export function estimateGoalCompletionDays(
+	currentFlames: number,
+	regularPlays: number,
+	flamesPerPlay: number,
+	skipFlamesUsed: number,
+	gainedPerDay: number,
+	flameDays: number,
+	adResetDays: number[],
+	adsPerDay: number
+): number | null {
+	const flamesRequired = regularPlays * flamesPerPlay + skipFlamesUsed;
+	if (!Number.isSafeInteger(flamesRequired)) return null;
+	if (currentFlames >= flamesRequired) return 0;
+
+	const flameGains = [
+		...Array.from({ length: flameDays }, (_, index) => ({
+			day: index + 1,
+			flames: gainedPerDay
+		})),
+		...adResetDays.map((day) => ({ day, flames: adsPerDay * FLAMES_PER_AD }))
+	].sort((first, second) => first.day - second.day);
+
+	let availableFlames = currentFlames;
+	for (const gain of flameGains) {
+		availableFlames += gain.flames;
+		if (availableFlames >= flamesRequired) return gain.day;
+	}
+
+	return null;
+}
+
+interface RankYield {
+	freeEventPoints: number;
+	freeBadges: number;
+	freeChallengePoints: number;
+	challengeEventPoints: number;
+	challengeBadges: number;
+}
+
+export const SCORE_RANK_YIELDS: Readonly<Record<ScoreRank, RankYield>> = {
+	D: {
+		freeEventPoints: 75,
+		freeBadges: 90,
+		freeChallengePoints: 15,
+		challengeEventPoints: 1500,
+		challengeBadges: 2150
+	},
+	C: {
+		freeEventPoints: 125,
+		freeBadges: 150,
+		freeChallengePoints: 20,
+		challengeEventPoints: 2000,
+		challengeBadges: 2650
+	},
+	B: {
+		freeEventPoints: 175,
+		freeBadges: 210,
+		freeChallengePoints: 25,
+		challengeEventPoints: 2750,
+		challengeBadges: 3400
+	},
+	A: {
+		freeEventPoints: 250,
+		freeBadges: 300,
+		freeChallengePoints: 30,
+		challengeEventPoints: 3500,
+		challengeBadges: 4150
+	},
+	S: {
+		freeEventPoints: 375,
+		freeBadges: 450,
+		freeChallengePoints: 40,
+		challengeEventPoints: 4500,
+		challengeBadges: 4900
+	},
+	SS: {
+		freeEventPoints: 500,
+		freeBadges: 600,
+		freeChallengePoints: 50,
+		challengeEventPoints: 5500,
+		challengeBadges: 5650
+	}
+};
+
+export interface LiveYieldInput {
+	rank: ScoreRank;
+	characterBonusPercent: number;
+	snapshotBonusPercent: number;
+}
+
+export type LiveYieldResult<T> =
+	| { ok: true; yields: T }
+	| { ok: false; error: string };
+
+export interface FreeLiveYields {
+	eventPointsPerPlay: number;
+	badgesPerPlay: number;
+	challengePointsPerPlay: number;
+}
+
+export interface ChallengeLiveYields {
+	eventPointsPerLive: number;
+	badgesPerLive: number;
+}
+
+function applyEventBonus(base: number, eventBonusPercent: number): number | null {
+	const multiplier = 100 + eventBonusPercent;
+	const adjustedBase = base * multiplier;
+	if (!Number.isSafeInteger(multiplier) || !Number.isSafeInteger(adjustedBase)) {
+		return null;
+	}
+
+	return Math.floor(adjustedBase / 100);
+}
+
+export function calculateFreeLiveYields(
+	input: LiveYieldInput & { flamesPerPlay: number }
+): LiveYieldResult<FreeLiveYields> {
+	if (
+		!SCORE_RANKS.includes(input.rank) ||
+		!Number.isSafeInteger(input.characterBonusPercent) ||
+		input.characterBonusPercent < 0 ||
+		!Number.isSafeInteger(input.snapshotBonusPercent) ||
+		input.snapshotBonusPercent < 0 ||
+		!Number.isSafeInteger(input.flamesPerPlay) ||
+		input.flamesPerPlay < 1
+	) {
+		return {
+			ok: false,
+			error: 'Enter whole-number character and snapshot bonuses and at least one flame per play.'
+		};
+	}
+
+	const rank = SCORE_RANK_YIELDS[input.rank];
+	const eventPointsPerFlame = applyEventBonus(rank.freeEventPoints, input.characterBonusPercent);
+	const badgesPerFlame = applyEventBonus(rank.freeBadges, input.snapshotBonusPercent);
+	if (eventPointsPerFlame === null || badgesPerFlame === null) {
+		return { ok: false, error: 'The event bonus is too large to calculate safely.' };
+	}
+
+	const yields = {
+		eventPointsPerPlay: eventPointsPerFlame * input.flamesPerPlay,
+		badgesPerPlay: badgesPerFlame * input.flamesPerPlay,
+		challengePointsPerPlay: rank.freeChallengePoints * input.flamesPerPlay
+	};
+	if (!Object.values(yields).every(Number.isSafeInteger)) {
+		return { ok: false, error: 'The selected flame count creates a value that is too large to calculate safely.' };
+	}
+
+	return { ok: true, yields };
+}
+
+export function calculateChallengeLiveYields(
+	input: LiveYieldInput
+): LiveYieldResult<ChallengeLiveYields> {
+	if (
+		!SCORE_RANKS.includes(input.rank) ||
+		!Number.isSafeInteger(input.characterBonusPercent) ||
+		input.characterBonusPercent < 0 ||
+		!Number.isSafeInteger(input.snapshotBonusPercent) ||
+		input.snapshotBonusPercent < 0
+	) {
+		return {
+			ok: false,
+			error: 'Enter whole-number character and snapshot bonuses and a valid score rank.'
+		};
+	}
+
+	const rank = SCORE_RANK_YIELDS[input.rank];
+	const eventPointsPerLive = applyEventBonus(
+		rank.challengeEventPoints,
+		input.characterBonusPercent
+	);
+	const badgesPerLive = applyEventBonus(rank.challengeBadges, input.snapshotBonusPercent);
+	if (eventPointsPerLive === null || badgesPerLive === null) {
+		return { ok: false, error: 'The event bonus is too large to calculate safely.' };
+	}
+
+	return { ok: true, yields: { eventPointsPerLive, badgesPerLive } };
+}
+
+export interface ProgressTrackInput {
+	current: number;
+	target: number;
+	pointsPerPlay: number;
+	pointsPerChallengeLive: number;
+	checkpoints: number[];
+}
+
+export interface BadgeReward {
+	name: string;
+	badgesPerItem: number;
+	quantity: number;
+}
+
+export interface ChallengeInput {
+	currentPoints: number;
+	spendThreshold: number;
+}
+
+export interface FlameInput {
+	current: number;
+	gainedPerDay: number;
+	adsPerDay: number;
+	flamesPerPlay: number;
+	adResetDays: number[];
+}
+
+export interface SkipInput {
+	flamesUsed: number;
+	eventPointsPerSkip: number;
+	badgesPerSkip: number;
+	challengePointsPerSkip: number;
+}
+
+export interface CalculatorInput {
+	daysRemaining: number;
+	flameDays: number;
+	eventCurrency: ProgressTrackInput;
+	eventPoints: ProgressTrackInput;
+	challenge: ChallengeInput;
+	flames: FlameInput;
+	skips: SkipInput;
+	challengePointsPerRegularPlay: number;
+}
+
+export interface TrackResult {
+	remaining: number;
+	requiredPerDay: number | null;
+	estimatedRegularPlays: number;
+	projectedTotal: number;
+	checkpoints: number[];
+}
+
+export interface ChallengeSpendResult {
+	runs: number;
+	pointsEarnedFromRegularPlays: number;
+	pointsEarnedFromSkips: number;
+	pointsAvailable: number;
+	pointsSpent: number;
+	pointsLeft: number;
+	checkpointTarget: number | null;
+	regularPlaysToCheckpoint: number | null;
+	reason:
+		| 'goal'
+		| 'threshold'
+		| 'checkpoint'
+		| 'wait-for-checkpoint'
+		| 'checkpoint-opportunity'
+		| 'save'
+		| 'insufficient'
+		| 'complete';
+}
+
+export interface FlameProjection {
+	flamesFromAds: number;
+	challengePointsPerDay: number;
+	regularPlaysAvailableToday: number;
+	baseFlamesAvailable: number;
+	totalAvailable: number;
+	regularPlayCapacity: number;
+	requiredRegularPlays: number;
+	plannedRegularPlays: number;
+	flamesRequired: number;
+	additionalFlamesNeeded: number;
+	canReachWithFlames: boolean;
+	plannedSkipLives: number;
+	flamesUsedForSkips: number;
+}
+
+export interface TimelinePoint {
+	timeDays: number;
+	eventPoints: number;
+	eventBadges: number;
+	challengePoints: number;
+	action: 'start' | 'regular-live' | 'skip-live' | 'challenge-live' | 'end';
+	playNumber: number | null;
+}
+
+export type CalculationResult =
+	| {
+			ok: true;
+			eventCurrency: TrackResult;
+			eventPoints: TrackResult;
+			challengeSpend: ChallengeSpendResult;
+			flameProjection: FlameProjection;
+			timeline: TimelinePoint[];
+	  }
+	| {
+			ok: false;
+			error: string;
+	  };
+
+function isValidTrack(track: ProgressTrackInput): boolean {
+	return (
+		Number.isSafeInteger(track.current) &&
+		track.current >= 0 &&
+		Number.isSafeInteger(track.target) &&
+		track.target >= 0 &&
+		Number.isSafeInteger(track.pointsPerPlay) &&
+		track.pointsPerPlay > 0 &&
+		Number.isSafeInteger(track.pointsPerChallengeLive) &&
+		track.pointsPerChallengeLive > 0 &&
+		track.checkpoints.length <= 5 &&
+		track.checkpoints.every(
+			(value) => Number.isSafeInteger(value) && value > 0 && value < track.target
+		) &&
+		new Set(track.checkpoints).size === track.checkpoints.length
+	);
+}
+
+function isValidChallenge(challenge: ChallengeInput): boolean {
+	return (
+		Number.isSafeInteger(challenge.currentPoints) &&
+		challenge.currentPoints >= 0 &&
+		Number.isSafeInteger(challenge.spendThreshold) &&
+		challenge.spendThreshold > 0
+	);
+}
+
+function isValidFlameInput(flames: FlameInput): boolean {
+	return (
+		Number.isSafeInteger(flames.current) &&
+		flames.current >= 0 &&
+		Number.isSafeInteger(flames.gainedPerDay) &&
+		flames.gainedPerDay >= 0 &&
+		Number.isSafeInteger(flames.adsPerDay) &&
+		flames.adsPerDay >= 0 &&
+		flames.adsPerDay <= MAX_ADS_PER_DAY &&
+		Number.isSafeInteger(flames.flamesPerPlay) &&
+		flames.flamesPerPlay > 0 &&
+		Array.isArray(flames.adResetDays) &&
+		flames.adResetDays.every((day) => Number.isFinite(day) && day > 0)
+	);
+}
+
+function isValidSkipInput(skips: SkipInput): boolean {
+	return (
+		Number.isSafeInteger(skips.flamesUsed) &&
+		getSkipCountFromFlamesUsed(skips.flamesUsed) !== null &&
+		Number.isSafeInteger(skips.eventPointsPerSkip) &&
+		skips.eventPointsPerSkip >= 0 &&
+		Number.isSafeInteger(skips.badgesPerSkip) &&
+		skips.badgesPerSkip >= 0 &&
+		Number.isSafeInteger(skips.challengePointsPerSkip) &&
+		skips.challengePointsPerSkip >= 0
+	);
+}
+
+function withSkipProgress(input: CalculatorInput, skipCount: number): CalculatorInput {
+	if (skipCount === 0) return input;
+	const { skips } = input;
+	return {
+		...input,
+		eventCurrency: {
+			...input.eventCurrency,
+			current: input.eventCurrency.current + skipCount * skips.badgesPerSkip
+		},
+		eventPoints: {
+			...input.eventPoints,
+			current: input.eventPoints.current + skipCount * skips.eventPointsPerSkip
+		},
+		challenge: {
+			...input.challenge,
+			currentPoints:
+				input.challenge.currentPoints + skipCount * skips.challengePointsPerSkip
+		}
+	};
+}
+
+function remainingAfterRegularPlays(track: ProgressTrackInput, plays: number): number {
+	return Math.max(0, track.target - track.current - plays * track.pointsPerPlay);
+}
+
+function challengeRunsNeeded(input: CalculatorInput, regularPlays: number): number {
+	const pointsNeeded = remainingAfterRegularPlays(input.eventPoints, regularPlays);
+	const currencyNeeded = remainingAfterRegularPlays(input.eventCurrency, regularPlays);
+	return Math.max(
+		Math.ceil(pointsNeeded / input.eventPoints.pointsPerChallengeLive),
+		Math.ceil(currencyNeeded / input.eventCurrency.pointsPerChallengeLive)
+	);
+}
+
+function canReachWithRegularPlays(input: CalculatorInput, plays: number): boolean | null {
+	const pointsEarned = plays * input.challengePointsPerRegularPlay;
+	const pointsAvailable = input.challenge.currentPoints + pointsEarned;
+	if (!Number.isSafeInteger(pointsEarned) || !Number.isSafeInteger(pointsAvailable)) {
+		return null;
+	}
+
+	return challengeRunsNeeded(input, plays) <= Math.floor(pointsAvailable / CHALLENGE_POINTS_PER_LIVE);
+}
+
+function minimumRegularPlays(input: CalculatorInput): number | null {
+	const eventPointPlays = Math.ceil(
+		Math.max(0, input.eventPoints.target - input.eventPoints.current) /
+			input.eventPoints.pointsPerPlay
+	);
+	const badgePlays = Math.ceil(
+		Math.max(0, input.eventCurrency.target - input.eventCurrency.current) /
+			input.eventCurrency.pointsPerPlay
+	);
+	let low = 0;
+	let high = Math.max(eventPointPlays, badgePlays);
+	if (!Number.isSafeInteger(high)) return null;
+
+	while (low < high) {
+		const middle = low + Math.floor((high - low) / 2);
+		const reachable = canReachWithRegularPlays(input, middle);
+		if (reachable === null) return null;
+		if (reachable) high = middle;
+		else low = middle + 1;
+	}
+
+	return low;
+}
+
+function projectFlames(
+	input: CalculatorInput,
+	planningInput: CalculatorInput,
+	plannedSkipLives: number
+): FlameProjection | null {
+	const { flames } = input;
+	const flamesFromAds = flames.adResetDays.length * flames.adsPerDay * FLAMES_PER_AD;
+	const dailyFlames = flames.gainedPerDay + flames.adsPerDay * FLAMES_PER_AD;
+	const dailyFlameGains = input.flameDays * flames.gainedPerDay;
+	const baseFlamesAvailable = flames.current + dailyFlameGains + flamesFromAds;
+	const flamesUsedForSkips = plannedSkipLives > 0 ? input.skips.flamesUsed : 0;
+	const totalAvailable = baseFlamesAvailable - flamesUsedForSkips;
+	const adResetsToday = flames.adResetDays.filter((day) => day <= 1).length;
+	const flamesAvailableTodayBeforeSkips =
+		flames.current +
+		(input.flameDays > 0 ? flames.gainedPerDay : 0) +
+		adResetsToday * flames.adsPerDay * FLAMES_PER_AD;
+	const flamesAvailableToday =
+		plannedSkipLives > 0 && flamesAvailableTodayBeforeSkips >= flamesUsedForSkips
+			? flamesAvailableTodayBeforeSkips - flamesUsedForSkips
+			: flamesAvailableTodayBeforeSkips;
+	const dailyChallengePointsNumerator = dailyFlames * input.challengePointsPerRegularPlay;
+	const challengePointsPerDay = dailyChallengePointsNumerator / flames.flamesPerPlay;
+	const requiredRegularPlays = minimumRegularPlays(planningInput);
+	if (
+		requiredRegularPlays === null ||
+		![
+			flamesFromAds,
+			dailyFlames,
+			dailyFlameGains,
+			baseFlamesAvailable,
+			totalAvailable,
+			flamesUsedForSkips,
+			flamesAvailableToday
+		].every(
+			Number.isSafeInteger
+		) ||
+		!Number.isSafeInteger(dailyChallengePointsNumerator) ||
+		!Number.isFinite(challengePointsPerDay)
+	) {
+		return null;
+	}
+
+	const regularPlayCapacity = Math.floor(totalAvailable / flames.flamesPerPlay);
+	const regularPlaysAvailableToday = Math.floor(flamesAvailableToday / flames.flamesPerPlay);
+	const plannedRegularPlays = Math.min(requiredRegularPlays, regularPlayCapacity);
+	const flamesRequired = requiredRegularPlays * flames.flamesPerPlay;
+	if (!Number.isSafeInteger(flamesRequired)) return null;
+
+	return {
+		flamesFromAds,
+		challengePointsPerDay,
+		regularPlaysAvailableToday,
+		baseFlamesAvailable,
+		totalAvailable,
+		regularPlayCapacity,
+		requiredRegularPlays,
+		plannedRegularPlays,
+		flamesRequired,
+		additionalFlamesNeeded: Math.max(0, flamesRequired - totalAvailable),
+		canReachWithFlames: requiredRegularPlays <= regularPlayCapacity,
+		plannedSkipLives,
+		flamesUsedForSkips
+	};
+}
+
+function projectedTrackCurrent(track: ProgressTrackInput, regularPlays: number): number {
+	return track.current + regularPlays * track.pointsPerPlay;
+}
+
+function runsToNextCheckpoint(track: ProgressTrackInput, current: number): number | null {
+	const nextCheckpoint = [...track.checkpoints, track.target]
+		.filter((value) => value > current)
+		.sort((a, b) => a - b)[0];
+
+	return nextCheckpoint === undefined
+		? null
+		: Math.ceil((nextCheckpoint - current) / track.pointsPerChallengeLive);
+}
+
+interface EventPointCheckpointStrategy {
+	action: 'none' | 'wait' | 'one-live';
+	target: number | null;
+	regularPlays: number | null;
+}
+
+function planEventPointCheckpointStrategy(
+	input: CalculatorInput,
+	flameProjection: FlameProjection
+): EventPointCheckpointStrategy {
+	const fixedCheckpoints = input.eventPoints.checkpoints.filter((value) =>
+		eventCharacterRewardPointSet.has(value)
+	);
+	const targetIsFixedCheckpoint = eventCharacterRewardPointSet.has(input.eventPoints.target);
+	const checkpoint = [
+		...fixedCheckpoints,
+		...(targetIsFixedCheckpoint ? [input.eventPoints.target] : [])
+	]
+		.filter((value) => value > input.eventPoints.current)
+		.sort((a, b) => a - b)[0];
+	if (checkpoint === undefined) return { action: 'none', target: null, regularPlays: null };
+
+	const eventPointsNeeded = checkpoint - input.eventPoints.current;
+	const regularPlaysWithoutChallenge = Math.ceil(
+		eventPointsNeeded / input.eventPoints.pointsPerPlay
+	);
+	if (regularPlaysWithoutChallenge <= flameProjection.regularPlaysAvailableToday) {
+		return {
+			action: 'wait',
+			target: checkpoint,
+			regularPlays: regularPlaysWithoutChallenge
+		};
+	}
+
+	const regularPlaysWithOneChallenge = Math.ceil(
+		Math.max(0, eventPointsNeeded - input.eventPoints.pointsPerChallengeLive) /
+			input.eventPoints.pointsPerPlay
+	);
+	const pointsAvailableAfterToday =
+		input.challenge.currentPoints +
+		flameProjection.regularPlaysAvailableToday * input.challengePointsPerRegularPlay;
+	if (
+		regularPlaysWithOneChallenge <= flameProjection.regularPlaysAvailableToday &&
+		pointsAvailableAfterToday >= CHALLENGE_POINTS_PER_LIVE
+	) {
+		const regularPlaysForChallengePoints =
+			input.challengePointsPerRegularPlay === 0
+				? 0
+				: Math.ceil(
+						Math.max(0, CHALLENGE_POINTS_PER_LIVE - input.challenge.currentPoints) /
+							input.challengePointsPerRegularPlay
+					);
+		return {
+			action: 'one-live',
+			target: checkpoint,
+			regularPlays: Math.max(regularPlaysWithOneChallenge, regularPlaysForChallengePoints)
+		};
+	}
+
+	return { action: 'none', target: checkpoint, regularPlays: null };
+}
+
+function recommendChallengeSpend(
+	input: CalculatorInput,
+	regularPlays: number,
+	pointsAvailable: number,
+	pointsEarnedFromRegularPlays: number,
+	pointsEarnedFromSkips: number,
+	checkpointStrategy: EventPointCheckpointStrategy
+): ChallengeSpendResult {
+	const eventCurrencyCurrent = projectedTrackCurrent(input.eventCurrency, regularPlays);
+	const eventPointsCurrent = projectedTrackCurrent(input.eventPoints, regularPlays);
+	const projectedEventCurrency = { ...input.eventCurrency, current: eventCurrencyCurrent };
+	const projectedEventPoints = { ...input.eventPoints, current: eventPointsCurrent };
+	const availableRuns = Math.floor(pointsAvailable / CHALLENGE_POINTS_PER_LIVE);
+	const runsForGoal = challengeRunsNeeded(input, regularPlays);
+
+	let runs = 0;
+	let reason: ChallengeSpendResult['reason'] = 'save';
+	if (checkpointStrategy.action === 'wait') {
+		reason = 'wait-for-checkpoint';
+	} else if (runsForGoal === 0) {
+		reason = 'complete';
+	} else if (checkpointStrategy.action === 'one-live' && availableRuns > 0) {
+		runs = 1;
+		reason = 'checkpoint-opportunity';
+	} else if (availableRuns === 0) {
+		reason = 'insufficient';
+	} else if (runsForGoal <= availableRuns) {
+		runs = runsForGoal;
+		reason = 'goal';
+	} else if (pointsAvailable >= input.challenge.spendThreshold) {
+		runs = availableRuns;
+		reason = 'threshold';
+	} else {
+		const checkpoints = [
+			runsToNextCheckpoint(projectedEventCurrency, eventCurrencyCurrent),
+			runsToNextCheckpoint(projectedEventPoints, eventPointsCurrent)
+		].filter((value): value is number => value !== null && value > 0 && value <= availableRuns);
+
+		if (checkpoints.length > 0) {
+			runs = Math.min(...checkpoints);
+			reason = 'checkpoint';
+		}
+	}
+
+	const pointsSpent = runs * CHALLENGE_POINTS_PER_LIVE;
+	return {
+		runs,
+		pointsEarnedFromRegularPlays,
+		pointsEarnedFromSkips,
+		pointsAvailable,
+		pointsSpent,
+		pointsLeft: pointsAvailable - pointsSpent,
+		checkpointTarget: checkpointStrategy.target,
+		regularPlaysToCheckpoint: checkpointStrategy.regularPlays,
+		reason
+	};
+}
+
+function calculateTrack(
+	track: ProgressTrackInput,
+	daysRemaining: number,
+	regularPlays: number,
+	challengeRuns: number
+): TrackResult {
+	const remaining = Math.max(0, track.target - track.current);
+	const projectedTotal =
+		track.current +
+		regularPlays * track.pointsPerPlay +
+		challengeRuns * track.pointsPerChallengeLive;
+
+	return {
+		remaining,
+		requiredPerDay:
+			remaining === 0
+				? 0
+				: daysRemaining === 0
+					? null
+					: Math.ceil(remaining / daysRemaining),
+		estimatedRegularPlays: Math.ceil(remaining / track.pointsPerPlay),
+		projectedTotal,
+		checkpoints: [...track.checkpoints].sort((a, b) => a - b)
+	};
+}
+
+function projectTimeline(
+	input: CalculatorInput,
+	regularPlays: number,
+	challengeRuns: number,
+	challengePointsPerRegularPlay: number,
+	skippedLives: number
+): TimelinePoint[] {
+	const duration = input.daysRemaining;
+	const stepCount = Math.max(1, Math.min(60, Math.ceil(duration)));
+	let flameBalance = input.flames.current;
+	let completedFlameDays = 0;
+	let completedAdResets = 0;
+	let completedRegularPlays = 0;
+	let completedSkipLives = 0;
+	let completedChallengeRuns = 0;
+	let completedLives = 0;
+	let skipsPaidFor = skippedLives === 0;
+	const plannedLives = regularPlays + skippedLives + challengeRuns;
+	let eventPoints = input.eventPoints.current;
+	let eventBadges = input.eventCurrency.current;
+	let challengePoints = input.challenge.currentPoints;
+	const timeline: TimelinePoint[] = [
+		{
+			timeDays: 0,
+			eventPoints,
+			eventBadges,
+			challengePoints,
+			action: 'start',
+			playNumber: null
+		}
+	];
+	const addTimelinePoint = (
+		timeDays: number,
+		action: TimelinePoint['action'],
+		playNumber: number | null
+	) => {
+		timeline.push({ timeDays, eventPoints, eventBadges, challengePoints, action, playNumber });
+	};
+
+	for (let step = 1; step <= stepCount; step += 1) {
+		const elapsedDays = duration * (step / stepCount);
+		const elapsedFlameDays = Math.min(input.flameDays, Math.floor(elapsedDays));
+		const newFlameDays = elapsedFlameDays - completedFlameDays;
+		flameBalance += newFlameDays * input.flames.gainedPerDay;
+		completedFlameDays = elapsedFlameDays;
+		while (
+			completedAdResets < input.flames.adResetDays.length &&
+			(input.flames.adResetDays[completedAdResets] ?? Number.POSITIVE_INFINITY) <= elapsedDays
+		) {
+			flameBalance += input.flames.adsPerDay * FLAMES_PER_AD;
+			completedAdResets += 1;
+		}
+
+		if (!skipsPaidFor && flameBalance >= input.skips.flamesUsed) {
+			flameBalance -= input.skips.flamesUsed;
+			skipsPaidFor = true;
+		}
+		while (skipsPaidFor && completedSkipLives < skippedLives) {
+			completedSkipLives += 1;
+			challengePoints += input.skips.challengePointsPerSkip;
+			eventPoints += input.skips.eventPointsPerSkip;
+			eventBadges += input.skips.badgesPerSkip;
+			completedLives += 1;
+			addTimelinePoint(
+				(duration * completedLives) / (plannedLives + 1),
+				'skip-live',
+				completedLives
+			);
+		}
+
+		const targetRegularPlays = Math.floor((regularPlays * step) / stepCount);
+		while (
+			completedRegularPlays < targetRegularPlays &&
+			flameBalance >= input.flames.flamesPerPlay
+		) {
+			completedRegularPlays += 1;
+			flameBalance -= input.flames.flamesPerPlay;
+			challengePoints += challengePointsPerRegularPlay;
+			eventPoints += input.eventPoints.pointsPerPlay;
+			eventBadges += input.eventCurrency.pointsPerPlay;
+			completedLives += 1;
+			addTimelinePoint(
+				(duration * completedLives) / (plannedLives + 1),
+				'regular-live',
+				completedLives
+			);
+		}
+
+		const targetChallengeRuns = Math.floor((challengeRuns * step) / stepCount);
+		while (
+			completedChallengeRuns < targetChallengeRuns &&
+			challengePoints >= CHALLENGE_POINTS_PER_LIVE
+		) {
+			completedChallengeRuns += 1;
+			challengePoints -= CHALLENGE_POINTS_PER_LIVE;
+			eventPoints += input.eventPoints.pointsPerChallengeLive;
+			eventBadges += input.eventCurrency.pointsPerChallengeLive;
+			completedLives += 1;
+			addTimelinePoint(
+				(duration * completedLives) / (plannedLives + 1),
+				'challenge-live',
+				completedLives
+			);
+		}
+	}
+
+	addTimelinePoint(duration, 'end', null);
+	return timeline;
+}
+
+export function calculateEventPlan(input: CalculatorInput): CalculationResult {
+	if (!Number.isFinite(input.daysRemaining) || input.daysRemaining < 0) {
+		return { ok: false, error: 'Days remaining must be a non-negative number.' };
+	}
+	if (!Number.isSafeInteger(input.flameDays) || input.flameDays < 0) {
+		return { ok: false, error: 'Full days of remaining flame gains must be a whole, non-negative number.' };
+	}
+
+	if (
+		!isValidTrack(input.eventCurrency) ||
+		!isValidTrack(input.eventPoints) ||
+		!isValidChallenge(input.challenge) ||
+		!isValidFlameInput(input.flames) ||
+		!isValidSkipInput(input.skips) ||
+		input.flames.adResetDays.some(
+			(day, index, resets) =>
+				day > input.daysRemaining || (index > 0 && day <= (resets[index - 1] ?? 0))
+		) ||
+		!Number.isSafeInteger(input.challengePointsPerRegularPlay) ||
+		input.challengePointsPerRegularPlay < 0
+	) {
+		return {
+			ok: false,
+			error:
+				'Some settings are invalid. Use non-negative whole numbers, keep goals and per-play values positive, limit ads to 0–2 per reset, and use unique checkpoints below each goal.'
+		};
+	}
+
+	const baseFlamesAvailable =
+		input.flames.current +
+		input.flameDays * input.flames.gainedPerDay +
+		input.flames.adResetDays.length * input.flames.adsPerDay * FLAMES_PER_AD;
+	if (!Number.isSafeInteger(baseFlamesAvailable)) {
+		return {
+			ok: false,
+			error: 'The projected flame, challenge-point, or play totals exceed the supported whole-number range.'
+		};
+	}
+
+	const requestedSkipLives = getSkipCountFromFlamesUsed(input.skips.flamesUsed) ?? 0;
+	const plannedSkipLives =
+		requestedSkipLives > 0 && baseFlamesAvailable >= input.skips.flamesUsed
+			? requestedSkipLives
+			: 0;
+	const planningInput = withSkipProgress(input, plannedSkipLives);
+	if (
+		!Number.isSafeInteger(planningInput.eventPoints.current) ||
+		!Number.isSafeInteger(planningInput.eventCurrency.current) ||
+		!Number.isSafeInteger(planningInput.challenge.currentPoints)
+	) {
+		return {
+			ok: false,
+			error: 'The projected flame, challenge-point, or play totals exceed the supported whole-number range.'
+		};
+	}
+
+	const flameProjection = projectFlames(input, planningInput, plannedSkipLives);
+	if (!flameProjection) {
+		return {
+			ok: false,
+			error: 'The projected flame, challenge-point, or play totals exceed the supported whole-number range.'
+		};
+	}
+
+	const checkpointStrategy = planEventPointCheckpointStrategy(planningInput, flameProjection);
+	if (checkpointStrategy.regularPlays !== null) {
+		flameProjection.plannedRegularPlays = Math.max(
+			flameProjection.plannedRegularPlays,
+			checkpointStrategy.regularPlays
+		);
+	}
+	const pointsEarnedFromRegularPlays =
+		flameProjection.plannedRegularPlays * input.challengePointsPerRegularPlay;
+	const pointsEarnedFromSkips =
+		plannedSkipLives * input.skips.challengePointsPerSkip;
+	const pointsAvailable = planningInput.challenge.currentPoints + pointsEarnedFromRegularPlays;
+	if (!Number.isSafeInteger(pointsAvailable)) {
+		return {
+			ok: false,
+			error: 'The projected flame, challenge-point, or play totals exceed the supported whole-number range.'
+		};
+	}
+
+	const challengeSpend = recommendChallengeSpend(
+		planningInput,
+		flameProjection.plannedRegularPlays,
+		pointsAvailable,
+		pointsEarnedFromRegularPlays,
+		pointsEarnedFromSkips,
+		checkpointStrategy
+	);
+	const eventCurrency = calculateTrack(
+		planningInput.eventCurrency,
+		input.daysRemaining,
+		flameProjection.plannedRegularPlays,
+		challengeSpend.runs
+	);
+	const eventPoints = calculateTrack(
+		planningInput.eventPoints,
+		input.daysRemaining,
+		flameProjection.plannedRegularPlays,
+		challengeSpend.runs
+	);
+	if (
+		!Number.isSafeInteger(eventCurrency.projectedTotal) ||
+		!Number.isSafeInteger(eventPoints.projectedTotal)
+	) {
+		return {
+			ok: false,
+			error: 'The projected event totals exceed the supported whole-number range.'
+		};
+	}
+
+	return {
+		ok: true,
+		eventCurrency,
+		eventPoints,
+		challengeSpend,
+		flameProjection,
+		timeline: projectTimeline(
+			input,
+			flameProjection.plannedRegularPlays,
+			challengeSpend.runs,
+			input.challengePointsPerRegularPlay,
+			plannedSkipLives
+		)
+	};
+}
