@@ -4,6 +4,7 @@ The `Validate and deploy` workflow automates production releases:
 
 - Pull requests targeting `main` install dependencies, run `svelte-check` and unit tests, and build the production app. They do not deploy.
 - A push to `main` (or a manual run on `main`) runs those checks and builds the production app. If `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_D1_DATABASE_ID` are configured, it also applies unapplied D1 migrations and deploys the Worker. Without either variable, validation still succeeds and the deploy job is skipped.
+- The validation build uses clearly marked, build-only auth placeholders; they are not used by the deploy job or stored as production secrets.
 - CI does not generate migrations. If the schema changes, run `npm run db:generate` locally and commit the generated SQL and Drizzle journal update.
 
 ## One-time setup

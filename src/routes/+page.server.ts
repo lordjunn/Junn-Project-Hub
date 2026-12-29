@@ -316,7 +316,7 @@ export const actions: Actions = {
 			if (updated.length === 0) {
 				return fail(404, { saveError: 'That saved plan was not found.' });
 			}
-			return redirect(303, '/?updated=1');
+			return { updated: true };
 		}
 
 		await database.insert(plan).values({
@@ -325,7 +325,7 @@ export const actions: Actions = {
 			...values
 		});
 
-		return redirect(303, '/?saved=1');
+		return { saved: true };
 	},
 
 	rename: async ({ locals, request }) => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { onMount, untrack } from 'svelte';
 	import {
 		calculateChallengeLiveYields,
@@ -36,7 +37,10 @@
 	let {
 		data,
 		form
-	}: { data: PageServerData; form?: { saveError?: string; renameError?: string } } = $props();
+	}: {
+		data: PageServerData;
+		form?: { saveError?: string; renameError?: string; saved?: boolean; updated?: boolean };
+	} = $props();
 	const numberFormat = new Intl.NumberFormat('en-US');
 	const dailyPointsFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 	const dailyLivesFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
@@ -310,8 +314,7 @@
 		}
 	}
 
-	function loadSavedPlan(plan: SavedPlan): void {
-		editingPlanId = plan.id;
+	function populateSavedPlan(plan: SavedPlan): void {
 		planName = plan.name;
 		currentPoints = plan.currentPoints;
 		targetPoints = plan.targetPoints;
@@ -339,6 +342,16 @@
 		adsPerDay = plan.adsPerDay;
 		skipFlamesUsed = plan.skipFlamesUsed;
 		calculatorElement?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+
+	function loadSavedPlan(plan: SavedPlan): void {
+		editingPlanId = null;
+		populateSavedPlan(plan);
+	}
+
+	function editSavedPlan(plan: SavedPlan): void {
+		editingPlanId = plan.id;
+		populateSavedPlan(plan);
 	}
 
 	function stopEditingPlan(): void {
@@ -1140,7 +1153,14 @@
 		</p>
 
 		{#if data.user && result.ok && rewardSelection.ok && regularYields.ok && challengeYields.ok}
-			<form class="save-form" method="POST" action="?/save">
+			<form
+				class="save-form"
+				method="POST"
+				action="?/save"
+				{@attach enhance(() => async ({ update }) => {
+					await update({ reset: false });
+				})}
+			>
 				{#if editingPlanId}
 					<p class="field-note" role="status">Editing a saved plan. Save to apply your changes.</p>
 				{/if}
@@ -1220,10 +1240,10 @@
 					<h2 id="saved-plans-title">Saved plans</h2>
 				</div>
 			</div>
-			{#if data.saved}
+			{#if data.saved || form?.saved}
 				<p class="success-message" role="status">Plan saved.</p>
 			{/if}
-			{#if data.updated}
+			{#if data.updated || form?.updated}
 				<p class="success-message" role="status">Saved plan updated.</p>
 			{/if}
 			{#if data.renamed}
@@ -1296,6 +1316,9 @@
 							</div>
 							<div class="saved-plan-controls">
 								<button class="text-button" type="button" onclick={() => loadSavedPlan(plan)}>
+									Load plan
+								</button>
+								<button class="text-button" type="button" onclick={() => editSavedPlan(plan)}>
 									Edit plan
 								</button>
 								<form method="POST" action="?/delete">
