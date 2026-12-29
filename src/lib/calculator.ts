@@ -290,6 +290,7 @@ export interface TrackResult {
 export interface ChallengeSpendResult {
 	runs: number;
 	plays: number;
+	bundleSizes: number[];
 	pointsEarnedFromRegularPlays: number;
 	pointsAvailable: number;
 	pointsSpent: number;
@@ -419,10 +420,6 @@ function challengeRunsNeeded(input: CalculatorInput, regularPlays: number): numb
 	);
 }
 
-function challengePlaysNeeded(input: CalculatorInput, challengeLives: number): number {
-	return Math.ceil(challengeLives / input.challenge.livesPerPlay);
-}
-
 function canReachWithRegularPlays(input: CalculatorInput, plays: number): boolean | null {
 	const pointsEarned = plays * input.challengePointsPerRegularPlay;
 	const pointsAvailable = input.challenge.currentPoints + pointsEarned;
@@ -430,11 +427,8 @@ function canReachWithRegularPlays(input: CalculatorInput, plays: number): boolea
 		return null;
 	}
 
-	const requiredChallengePlays = challengePlaysNeeded(
-		input,
-		challengeRunsNeeded(input, plays)
-	);
-	return requiredChallengePlays <= Math.floor(pointsAvailable / challengePointsPerPlay(input));
+	const requiredChallengeRuns = challengeRunsNeeded(input, plays);
+	return requiredChallengeRuns * CHALLENGE_POINTS_PER_LIVE <= pointsAvailable;
 }
 
 function minimumRegularPlays(input: CalculatorInput): number | null {
@@ -550,6 +544,52 @@ function runsToNextCheckpoint(track: ProgressTrackInput, current: number): numbe
 		: Math.ceil((nextCheckpoint - current) / track.pointsPerChallengeLive);
 }
 
+function challengeRunMilestones(
+	input: CalculatorInput,
+	regularPlays: number,
+	maximumRuns: number
+): number[] {
+	const eventPointsCurrent = projectedTrackCurrent(input.eventPoints, regularPlays);
+	const eventBadgesCurrent = projectedTrackCurrent(input.eventCurrency, regularPlays);
+	return [
+		...input.eventPoints.checkpoints.map((value) =>
+			Math.ceil((value - eventPointsCurrent) / input.eventPoints.pointsPerChallengeLive)
+		),
+		...input.eventCurrency.checkpoints.map((value) =>
+			Math.ceil((value - eventBadgesCurrent) / input.eventCurrency.pointsPerChallengeLive)
+		),
+		Math.ceil((input.eventPoints.target - eventPointsCurrent) / input.eventPoints.pointsPerChallengeLive),
+		Math.ceil((input.eventCurrency.target - eventBadgesCurrent) / input.eventCurrency.pointsPerChallengeLive)
+	]
+		.filter((value) => value > 0 && value <= maximumRuns)
+		.sort((first, second) => first - second)
+		.filter((value, index, values) => index === 0 || value !== values[index - 1]);
+}
+
+function challengeBundlesForRuns(
+	input: CalculatorInput,
+	runs: number,
+	regularPlays: number
+): number[] {
+	const bundleSizes = CHALLENGE_LIVES_PER_PLAY_OPTIONS
+		.filter((size) => size <= input.challenge.livesPerPlay)
+		.sort((first, second) => second - first);
+	const bundles: number[] = [];
+	let bundledRuns = 0;
+	for (const checkpointRuns of [...challengeRunMilestones(input, regularPlays, runs), runs]) {
+		let segmentRuns = checkpointRuns - bundledRuns;
+		while (segmentRuns > 0) {
+			const bundleSize = bundleSizes.find((size) => size <= segmentRuns);
+			if (bundleSize === undefined) break;
+			bundles.push(bundleSize);
+			segmentRuns -= bundleSize;
+			bundledRuns += bundleSize;
+		}
+	}
+
+	return bundles;
+}
+
 interface EventPointCheckpointStrategy {
 	action: 'none' | 'wait' | 'one-live';
 	target: number | null;
@@ -570,7 +610,9 @@ function planEventPointCheckpointStrategy(
 	]
 		.filter((value) => value > input.eventPoints.current)
 		.sort((a, b) => a - b)[0];
-	if (checkpoint === undefined) return { action: 'none', target: null, regularPlays: null };
+	if (checkpoint === undefined) {
+			return { action: 'none', target: null, regularPlays: null };
+		}
 
 	const eventPointsNeeded = checkpoint - input.eventPoints.current;
 	const regularPlaysWithoutChallenge = Math.ceil(
@@ -584,33 +626,46 @@ function planEventPointCheckpointStrategy(
 		};
 	}
 
-	const challengeLivesPerPlay = input.challenge.livesPerPlay;
-	const challengePointsCost = challengePointsPerPlay(input);
-	const regularPlaysWithOneChallenge = Math.ceil(
-		Math.max(
-			0,
-			eventPointsNeeded -
-				input.eventPoints.pointsPerChallengeLive * challengeLivesPerPlay
-		) / input.eventPoints.pointsPerPlay
-	);
-	const pointsAvailableAfterToday =
-		input.challenge.currentPoints +
-		flameProjection.regularPlaysAvailableToday * input.challengePointsPerRegularPlay;
-	if (
-		regularPlaysWithOneChallenge <= flameProjection.regularPlaysAvailableToday &&
-		pointsAvailableAfterToday >= challengePointsCost
-	) {
+	let bestCandidate: { challengeRuns: number; regularPlays: number; overrun: number } | null = null;
+	for (let challengeRuns = 1; challengeRuns <= input.challenge.livesPerPlay; challengeRuns += 1) {
+		const regularPlaysForPoints = Math.ceil(
+			Math.max(
+				0,
+				eventPointsNeeded - input.eventPoints.pointsPerChallengeLive * challengeRuns
+			) / input.eventPoints.pointsPerPlay
+		);
+		const challengePointsNeeded = challengeRuns * CHALLENGE_POINTS_PER_LIVE;
+		const challengePointsShortfall = Math.max(0, challengePointsNeeded - input.challenge.currentPoints);
 		const regularPlaysForChallengePoints =
-			input.challengePointsPerRegularPlay === 0
+			challengePointsShortfall === 0
 				? 0
-				: Math.ceil(
-						Math.max(0, challengePointsCost - input.challenge.currentPoints) /
-							input.challengePointsPerRegularPlay
-					);
+				: input.challengePointsPerRegularPlay === 0
+					? Number.POSITIVE_INFINITY
+					: Math.ceil(challengePointsShortfall / input.challengePointsPerRegularPlay);
+		const regularPlays = Math.max(regularPlaysForPoints, regularPlaysForChallengePoints);
+		if (regularPlays > flameProjection.regularPlaysAvailableToday) continue;
+
+		const overrun =
+			regularPlays * input.eventPoints.pointsPerPlay +
+			challengeRuns * input.eventPoints.pointsPerChallengeLive -
+			eventPointsNeeded;
+		if (
+			bestCandidate === null ||
+			regularPlays < bestCandidate.regularPlays ||
+			(regularPlays === bestCandidate.regularPlays && overrun < bestCandidate.overrun) ||
+			(regularPlays === bestCandidate.regularPlays &&
+				overrun === bestCandidate.overrun &&
+				challengeRuns > bestCandidate.challengeRuns)
+		) {
+			bestCandidate = { challengeRuns, regularPlays, overrun };
+		}
+	}
+
+	if (bestCandidate !== null) {
 		return {
 			action: 'one-live',
 			target: checkpoint,
-			regularPlays: Math.max(regularPlaysWithOneChallenge, regularPlaysForChallengePoints)
+			regularPlays: bestCandidate.regularPlays
 		};
 	}
 
@@ -624,52 +679,64 @@ function recommendChallengeSpend(
 	pointsEarnedFromRegularPlays: number,
 	checkpointStrategy: EventPointCheckpointStrategy
 ): ChallengeSpendResult {
-	const eventCurrencyCurrent = projectedTrackCurrent(input.eventCurrency, regularPlays);
-	const eventPointsCurrent = projectedTrackCurrent(input.eventPoints, regularPlays);
-	const projectedEventCurrency = { ...input.eventCurrency, current: eventCurrencyCurrent };
-	const projectedEventPoints = { ...input.eventPoints, current: eventPointsCurrent };
-	const challengeCost = challengePointsPerPlay(input);
-	const affordablePlays = Math.floor(pointsAvailable / challengeCost);
-	const availableLives = affordablePlays * input.challenge.livesPerPlay;
+	const preferredBundleCost = challengePointsPerPlay(input);
 	const runsForGoal = challengeRunsNeeded(input, regularPlays);
-	const playsForGoal = challengePlaysNeeded(input, runsForGoal);
+	const milestones = [
+		...challengeRunMilestones(input, regularPlays, runsForGoal),
+		runsForGoal
+	].filter((value, index, values) => index === 0 || value !== values[index - 1]);
+	let runs = 0;
+	let pointsLeft = pointsAvailable;
+	let usedCheckpoint = false;
+	let usedPreferredBundle = false;
 
-	let plays = 0;
-	let reason: ChallengeSpendResult['reason'] = 'save';
-	if (runsForGoal === 0) {
-		reason = 'complete';
-	} else if (checkpointStrategy.action === 'one-live' && affordablePlays > 0) {
-		plays = 1;
-		reason = 'checkpoint-opportunity';
-	} else if (affordablePlays === 0) {
-		reason = checkpointStrategy.action === 'wait' ? 'wait-for-checkpoint' : 'insufficient';
-	} else if (playsForGoal <= affordablePlays) {
-		plays = playsForGoal;
-		reason = 'goal';
-	} else if (pointsAvailable >= input.challenge.spendThreshold) {
-		plays = affordablePlays;
-		reason = 'threshold';
-	} else {
-		const checkpoints = [
-			runsToNextCheckpoint(projectedEventCurrency, eventCurrencyCurrent),
-			runsToNextCheckpoint(projectedEventPoints, eventPointsCurrent)
-		].filter((value): value is number => value !== null && value > 0 && value <= availableLives);
-
-		if (checkpoints.length > 0) {
-			plays = challengePlaysNeeded(input, Math.min(...checkpoints));
-			reason = 'checkpoint';
+	while (runs < runsForGoal) {
+		const nextMilestone = milestones.find((value) => value > runs) ?? runsForGoal;
+		const milestoneRuns = nextMilestone - runs;
+		const affordableRuns = Math.floor(pointsLeft / CHALLENGE_POINTS_PER_LIVE);
+		if (milestoneRuns <= affordableRuns) {
+			runs += milestoneRuns;
+			pointsLeft -= milestoneRuns * CHALLENGE_POINTS_PER_LIVE;
+			if (runs < runsForGoal) usedCheckpoint = true;
+			continue;
 		}
+
+		if (pointsLeft >= input.challenge.spendThreshold) {
+			const affordablePreferredRuns =
+				Math.floor(pointsLeft / preferredBundleCost) * input.challenge.livesPerPlay;
+			const fallbackRuns = Math.min(runsForGoal - runs, affordablePreferredRuns);
+			if (fallbackRuns > 0) {
+				runs += fallbackRuns;
+				pointsLeft -= fallbackRuns * CHALLENGE_POINTS_PER_LIVE;
+				usedPreferredBundle = true;
+				continue;
+			}
+		}
+		break;
 	}
 
-	const runs = plays * input.challenge.livesPerPlay;
-	const pointsSpent = plays * challengeCost;
+	let reason: ChallengeSpendResult['reason'] = 'save';
+	if (runsForGoal === 0 || runs === runsForGoal) {
+		reason = 'goal';
+	} else if (usedCheckpoint && checkpointStrategy.action === 'one-live') {
+		reason = 'checkpoint-opportunity';
+	} else if (usedCheckpoint) {
+		reason = 'checkpoint';
+	} else if (usedPreferredBundle) {
+		reason = 'threshold';
+	} else if (Math.floor(pointsAvailable / CHALLENGE_POINTS_PER_LIVE) === 0) {
+		reason = checkpointStrategy.action === 'wait' ? 'wait-for-checkpoint' : 'insufficient';
+	}
+
+	const bundleSizes = challengeBundlesForRuns(input, runs, regularPlays);
 	return {
 		runs,
-		plays,
+		plays: bundleSizes.length,
+		bundleSizes,
 		pointsEarnedFromRegularPlays,
 		pointsAvailable,
-		pointsSpent,
-		pointsLeft: pointsAvailable - pointsSpent,
+		pointsSpent: pointsAvailable - pointsLeft,
+		pointsLeft,
 		checkpointTarget: checkpointStrategy.target,
 		regularPlaysToCheckpoint: checkpointStrategy.regularPlays,
 		reason
@@ -705,7 +772,7 @@ function calculateTrack(
 function projectTimeline(
 	input: CalculatorInput,
 	regularPlays: number,
-	challengePlays: number,
+	challengeBundles: number[],
 	challengePointsPerRegularPlay: number,
 	checkpointStrategy: EventPointCheckpointStrategy
 ): TimelinePoint[] {
@@ -719,7 +786,7 @@ function projectTimeline(
 	let completedLives = 0;
 	let completedSkipDays = 0;
 	const skipDays = duration > 0 ? Math.ceil(duration) : 0;
-	const plannedLives = regularPlays + challengePlays;
+	const plannedLives = regularPlays + challengeBundles.length;
 	let eventPoints = input.eventPoints.current;
 	let eventBadges = input.eventCurrency.current;
 	let challengePoints = input.challenge.currentPoints;
@@ -790,30 +857,29 @@ function projectTimeline(
 			addTimelinePoint(
 				(duration * completedLives) / (plannedLives + 1),
 				'regular-live',
-				completedLives
+				completedRegularPlays
 			);
 		}
 
-		const targetChallengePlays = Math.floor((challengePlays * step) / stepCount);
-		const challengeCost = challengePointsPerPlay(input);
+		const targetChallengePlays = Math.floor((challengeBundles.length * step) / stepCount);
 		const checkpointReached =
 			checkpointStrategy.action !== 'wait' ||
 			completedRegularPlays >= (checkpointStrategy.regularPlays ?? 0);
-		while (
-			checkpointReached &&
-			completedChallengeRuns < targetChallengePlays &&
-			challengePoints >= challengeCost
-		) {
+		while (checkpointReached && completedChallengeRuns < targetChallengePlays) {
+			const bundleSize = challengeBundles[completedChallengeRuns] ?? 0;
+			const challengeCost = CHALLENGE_POINTS_PER_LIVE * bundleSize;
+			if (bundleSize <= 0 || challengePoints < challengeCost) break;
+
 			completedChallengeRuns += 1;
 			challengePoints -= challengeCost;
-			eventPoints += input.eventPoints.pointsPerChallengeLive * input.challenge.livesPerPlay;
-			eventBadges += input.eventCurrency.pointsPerChallengeLive * input.challenge.livesPerPlay;
+			eventPoints += input.eventPoints.pointsPerChallengeLive * bundleSize;
+			eventBadges += input.eventCurrency.pointsPerChallengeLive * bundleSize;
 			completedLives += 1;
 			addTimelinePoint(
 				(duration * completedLives) / (plannedLives + 1),
 				'challenge-live',
-				completedLives,
-				input.challenge.livesPerPlay,
+				completedChallengeRuns,
+				bundleSize,
 				challengeCost
 			);
 		}
@@ -925,7 +991,7 @@ export function calculateEventPlan(input: CalculatorInput): CalculationResult {
 		timeline: projectTimeline(
 			input,
 			flameProjection.plannedRegularPlays,
-			challengeSpend.plays,
+			challengeSpend.bundleSizes,
 			input.challengePointsPerRegularPlay,
 			checkpointStrategy
 		)

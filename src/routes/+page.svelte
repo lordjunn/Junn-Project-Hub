@@ -67,7 +67,7 @@
 		challengeSpendThreshold: 1600,
 		challengeLivesPerPlay: 1,
 		currentFlames: 0,
-		flamesGainedPerDay: 30,
+		flamesGainedPerDay: 20,
 		adsPerDay: 0,
 		skipFlamesPerDay: 0,
 		defaultBadgeReward: {
@@ -603,12 +603,12 @@
 		const spend = result.challengeSpend;
 		if (spend.reason === 'complete') return 'The planned Free Lives already cover both selected goals.';
 		if (spend.reason === 'wait-for-checkpoint') {
-			return `Use ${numberFormat.format(spend.regularPlaysToCheckpoint ?? 0)} Free Lives first to reach the next Event Pts checkpoint at ${numberFormat.format(spend.checkpointTarget ?? 0)} Pts; one Challenge Live at the selected CP amount isn't affordable yet.`;
+			return `Use ${numberFormat.format(spend.regularPlaysToCheckpoint ?? 0)} Free Lives first to reach the next Event Pts checkpoint at ${numberFormat.format(spend.checkpointTarget ?? 0)} Pts; the preferred bundle isn't affordable yet.`;
 		}
 		if (spend.reason === 'checkpoint-opportunity') {
 			const regularPlays = spend.regularPlaysToCheckpoint ?? 0;
 			const freeLivesLabel = regularPlays === 1 ? 'Free Live' : 'Free Lives';
-			return `Checkpoint opportunity: one Challenge Live plus ${numberFormat.format(regularPlays)} ${freeLivesLabel} can reach ${numberFormat.format(spend.checkpointTarget ?? 0)} Event Pts. Use the Free Lives first; the plan reserves one Challenge Live (${numberFormat.format(challengeLivesPerPlay)}× Event Pts and Event Badge rewards) for this checkpoint.`;
+			return `Checkpoint opportunity: one Challenge Live plus ${numberFormat.format(regularPlays)} ${freeLivesLabel} can reach ${numberFormat.format(spend.checkpointTarget ?? 0)} Event Pts. Use the Free Lives first; the plan uses Challenge Live bundles sized for this checkpoint.`;
 		}
 		if (spend.regularPlaysToCheckpoint !== null) {
 			const regularPlays = spend.regularPlaysToCheckpoint;
@@ -918,8 +918,8 @@
 			<div class="subheading">
 				<h3>Challenge Live setup</h3>
 				<p>
-					Choose how much CP to spend per Challenge Live. Event Pts and Event Badge rewards scale at the same rate
-					per 200 CP. Character bonus scales Event Pts; snapshot bonus scales Event Badges.
+					Choose a preferred CP bundle for each Challenge Live. Smaller bundles may be used to reach a
+					reward checkpoint or goal; Event Pts and Event Badge rewards scale at the same rate per 200 CP.
 				</p>
 			</div>
 			<div class="fields">
@@ -948,7 +948,7 @@
 					<input type="number" min="1" step="1" bind:value={challengeSpendThreshold} />
 				</label>
 				<label>
-					<span>CP spent per Challenge Live</span>
+					<span>Preferred CP bundle per Challenge Live</span>
 					<select bind:value={challengeLivesPerPlay}>
 						{#each CHALLENGE_LIVES_PER_PLAY_OPTIONS as livesPerPlay}
 							<option value={livesPerPlay}>
@@ -960,8 +960,8 @@
 				</label>
 			</div>
 			<p class="field-note">
-				When no Event Pts checkpoint is close, this is the projected CP balance that triggers
-				spending. If Free Lives alone can reach the next checkpoint today, the plan holds CP; if
+				The selected bundle is preferred when spending CP. When a smaller bundle reaches a nearby Event Pts
+				or Event Badge checkpoint, the plan may use it instead. This threshold guides spending when no checkpoint is close. If Free Lives alone can reach the next checkpoint today, the plan holds CP; if
 				one Challenge Live plus today's Free Lives can reach it, the plan suggests that instead.
 			</p>
 			{#if challengeYields.ok}
@@ -991,7 +991,7 @@
 					<input type="number" min="0" step="1" bind:value={currentFlames} />
 				</label>
 				<label>
-					<span>Flames gained per day</span>
+					<span>Natural flames gained per day</span>
 					<input type="number" min="0" step="1" bind:value={flamesGainedPerDay} />
 				</label>
 				<label>
@@ -1029,9 +1029,10 @@
 			</div>
 			<p class="field-note">
 				Skip flames are reserved once per remaining event day. Date/time mode uses your local time.
-				Daily flame gains count for each complete 24 hours; ads reset at 03:00 UTC+8 (assumed). Your
-				next reset is {nextAdResetLabel} in your browser's timezone. Skip counts and rewards are not
-				estimated.
+				Natural flames recharge at 1 per 30 minutes; the default of 20 per day assumes 10 awake hours
+				within a 9 a.m.–9 p.m. day. Adjust it to fit your routine. Daily gains count for each complete
+				24 hours. Ads reset at 3 a.m. Malaysia Time (MYT, UTC+8); the next reset is {nextAdResetLabel}
+				in your browser's timezone. Skip counts and rewards are not estimated.
 			</p>
 			{#if data.eventDeadline?.isCurrent}
 				<p class="field-note" role="status">
@@ -1160,8 +1161,11 @@
 					</div>
 					<div class="challenge-totals">
 						<span>
-							Challenge Live count: {numberFormat.format(result.challengeSpend.plays)} ·
-							{numberFormat.format(result.challengeSpend.pointsSpent)} CP spent
+							Challenge Live count: {numberFormat.format(result.challengeSpend.plays)}
+							{#if result.challengeSpend.bundleSizes.length > 0}
+								({result.challengeSpend.bundleSizes.map((size) => `${numberFormat.format(size)}×`).join(' + ')} Event Pts and Event Badge rewards)
+							{/if}
+							· {numberFormat.format(result.challengeSpend.pointsSpent)} CP spent
 						</span>
 						<span>{dailyPointsFormat.format(result.flameProjection.challengePointsPerDay)} CP/day after daily skip spend</span>
 						<span>+{numberFormat.format(result.challengeSpend.pointsEarnedFromRegularPlays)} CP from Free Lives</span>
@@ -1237,8 +1241,9 @@
 		<p class="assumption">
 			Event Pts use the character/point bonus and Event Badges use the snapshot/item bonus; each reward
 			rounds down independently. Free Live CP uses the rank's base CP per flame and ignores both
-			bonuses. Each Challenge Live costs 200, 400, 800, or 1,600 CP and awards the corresponding
-			multiple of its Event Pts and Event Badge rewards, at a constant rate per 200 CP. Skip flames are reserved daily before Free Lives are projected;
+			bonuses. Challenge Live bundles use 200, 400, 800, or 1,600 CP. The selected bundle is preferred;
+			smaller bundles can be used to land on a checkpoint or goal. Event Pts and Event Badge rewards
+			scale at the same rate per 200 CP. Skip flames are reserved daily before Free Lives are projected;
 			the calculator does not estimate skip counts or rewards. The plan counts
 			only full-day flame gains and scheduled ad resets. Estimated live time assumes up to
 			{ESTIMATED_LIVE_DURATION_MINUTES} minutes for each planned Free Live or Challenge Live.
@@ -1407,7 +1412,7 @@
 									{plan.regularSnapshotBonusPercent}% snapshot regular · {plan.challengeScoreRank}
 									{plan.challengeCharacterBonusPercent}% character +
 									{plan.challengeSnapshotBonusPercent}% snapshot challenge · {plan.currentChallengePoints} CP
-									· {plan.challengeLivesPerPlay}× Event Pts / Event Badge rewards · {plan.currentFlames} flames
+									· preferred Challenge Live bundle: {plan.challengeLivesPerPlay}× rewards · {plan.currentFlames} flames
 									{#if plan.skipFlamesPerDay > 0}
 										· {plan.skipFlamesPerDay} flames/day for skips
 									{/if}

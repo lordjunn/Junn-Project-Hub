@@ -343,9 +343,13 @@ describe('calculateEventPlan', () => {
 		]);
 	});
 
-	it('bundles challenge lives into one play without reducing rewards', () => {
+	it('uses the preferred bundle when it exactly reaches the goals', () => {
 		const input = sampleInput();
 		input.challenge.livesPerPlay = 8;
+		input.eventCurrency.target = 4120;
+		input.eventCurrency.checkpoints = [];
+		input.eventPoints.target = 13800;
+		input.eventPoints.checkpoints = [];
 
 		const result = calculateEventPlan(input);
 
@@ -354,6 +358,7 @@ describe('calculateEventPlan', () => {
 		expect(result.challengeSpend).toMatchObject({
 			runs: 8,
 			plays: 1,
+			bundleSizes: [8],
 			pointsSpent: 1600,
 			pointsLeft: 0,
 			reason: 'goal'
@@ -374,12 +379,14 @@ describe('calculateEventPlan', () => {
 		});
 	});
 
-	it('waits until a selected bundle is affordable', () => {
+	it('preserves partial CP when no smaller bundle reaches a checkpoint', () => {
 		const input = sampleInput();
 		input.challenge.currentPoints = 1200;
 		input.challenge.livesPerPlay = 8;
 		input.eventCurrency.target = 10000;
+		input.eventCurrency.checkpoints = [9000];
 		input.eventPoints.target = 100000;
+		input.eventPoints.checkpoints = [90000];
 
 		const result = calculateEventPlan(input);
 
@@ -390,11 +397,44 @@ describe('calculateEventPlan', () => {
 			plays: 0,
 			pointsSpent: 0,
 			pointsLeft: 1200,
-			reason: 'insufficient'
+			reason: 'save'
 		});
 	});
 
-	it('spends below the threshold when a whole challenge live reaches a checkpoint', () => {
+	it('uses smaller bundles to land on a reward checkpoint', () => {
+		const input = sampleInput();
+		input.challenge.currentPoints = 2000;
+		input.challenge.livesPerPlay = 8;
+		input.eventCurrency.current = 0;
+		input.eventCurrency.target = 200000;
+		input.eventCurrency.pointsPerPlay = 100;
+		input.eventCurrency.pointsPerChallengeLive = 10000;
+		input.eventCurrency.checkpoints = [];
+		input.eventPoints.current = 75000;
+		input.eventPoints.target = 125000;
+		input.eventPoints.pointsPerPlay = 1000;
+		input.eventPoints.pointsPerChallengeLive = 10000;
+		input.eventPoints.checkpoints = [];
+
+		const result = calculateEventPlan(input);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.challengeSpend).toMatchObject({
+			runs: 5,
+			plays: 2,
+			bundleSizes: [4, 1],
+			pointsSpent: 1000,
+			pointsLeft: 1000,
+			reason: 'checkpoint-opportunity'
+		});
+		expect(result.timeline.filter(({ action }) => action === 'challenge-live').map(({ challengeLives, challengePointsSpent }) => [challengeLives, challengePointsSpent])).toEqual([
+			[4, 800],
+			[1, 200]
+		]);
+	});
+
+	it('spends checkpoint-sized bundles below the threshold', () => {
 		const input = sampleInput();
 		input.challenge.currentPoints = 1000;
 		input.eventPoints.target = 100000;
@@ -404,9 +444,11 @@ describe('calculateEventPlan', () => {
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 		expect(result.challengeSpend).toMatchObject({
-			runs: 1,
-			pointsSpent: 200,
-			pointsLeft: 800,
+			runs: 2,
+			plays: 2,
+			bundleSizes: [1, 1],
+			pointsSpent: 400,
+			pointsLeft: 600,
 			reason: 'checkpoint'
 		});
 	});
@@ -414,7 +456,9 @@ describe('calculateEventPlan', () => {
 	it('uses the threshold to spend affordable whole lives when goals remain out of reach', () => {
 		const input = sampleInput();
 		input.eventCurrency.target = 10000;
+		input.eventCurrency.checkpoints = [];
 		input.eventPoints.target = 100000;
+		input.eventPoints.checkpoints = [];
 
 		const result = calculateEventPlan(input);
 
