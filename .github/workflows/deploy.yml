@@ -67,7 +67,17 @@ jobs:
           CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
 
       - name: Deploy Worker
-        run: npx cf deploy
+        run: |
+          set -euo pipefail
+          test -n "$ORIGIN"
+          test -n "$BETTER_AUTH_SECRET"
+          mkdir -p .cloudflare
+          secrets_file=.cloudflare/deploy-secrets.env
+          trap 'rm -f "$secrets_file"' EXIT
+          printf 'ORIGIN=%s\nBETTER_AUTH_SECRET=%s\n' "$ORIGIN" "$BETTER_AUTH_SECRET" > "$secrets_file"
+          npx cf deploy --secrets-file="$secrets_file"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          ORIGIN: ${{ vars.ORIGIN }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}

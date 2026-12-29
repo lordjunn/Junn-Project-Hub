@@ -4,7 +4,7 @@ The `Validate and deploy` workflow automates production releases:
 
 - Pull requests targeting `main` install dependencies, run `svelte-check` and unit tests, and build the production app. They do not deploy.
 - A push to `main` (or a manual run on `main`) runs those checks and builds the production app. If `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_D1_DATABASE_ID` are configured, it also applies unapplied D1 migrations and deploys the Worker. Without either variable, validation still succeeds and the deploy job is skipped.
-- The validation build uses clearly marked, build-only auth placeholders; they are not used by the deploy job or stored as production secrets.
+- The validation build uses clearly marked, build-only auth placeholders. The deploy job receives the production origin and auth secret from GitHub Actions, then uploads them with `cf deploy --secrets-file`; the temporary file is removed when the step ends.
 - CI does not generate migrations. If the schema changes, run `npm run db:generate` locally and commit the generated SQL and Drizzle journal update.
 
 ## One-time setup
@@ -18,15 +18,15 @@ The migration filenames and Drizzle journal were renamed before the public repos
 1. Create a Cloudflare API token restricted to the account that owns this Worker. Grant **Workers: Edit** and **D1: Edit** permissions so CI can deploy the Worker and apply migrations. Do not put the token in the repository.
 2. Find the Cloudflare account ID in the dashboard.
 3. Use the D1 database ID from `cloudflare.config.ts`.
-4. Confirm the Worker has its runtime secrets under **Workers & Pages → junn-project-hub → Settings → Variables and Secrets**:
-   - `ORIGIN` must exactly match the production HTTPS URL. The current URL is `https://junn-project-hub.lordjunn.workers.dev`; if the account's Workers subdomain changes, update this secret too.
-   - `BETTER_AUTH_SECRET` must be a high-entropy secret. Keep it in Cloudflare, not in GitHub or the repository.
+4. Set the production values in GitHub Actions as described below. `ORIGIN` must exactly match the production HTTPS URL. The current URL is `https://junn-project-hub.lordjunn.workers.dev`; if the account's Workers subdomain changes, update it too. `BETTER_AUTH_SECRET` must be a high-entropy secret of at least 32 characters. The deploy job uploads both values to the Worker using a temporary, ignored secrets file.
 
 ### GitHub
 
 In the repository, open **Settings → Secrets and variables → Actions** and add:
 
 - Repository secret `CLOUDFLARE_API_TOKEN`: the token created above.
+- Repository secret `BETTER_AUTH_SECRET`: a high-entropy production secret (generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`).
+- Repository variable `ORIGIN`: `https://junn-project-hub.lordjunn.workers.dev` (update if your production URL differs).
 - Repository variable `CLOUDFLARE_ACCOUNT_ID`: the account ID.
 - Repository variable `CLOUDFLARE_D1_DATABASE_ID`: the D1 database UUID used by the migration command.
 
