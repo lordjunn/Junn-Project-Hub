@@ -293,6 +293,7 @@
 	let now = $state(Date.now());
 	const initialEventDeadline = untrack(() => data.eventDeadline);
 	let expandedChart = $state<'eventPoints' | 'eventBadges' | null>(null);
+	let chartView = $state<'separate' | 'together'>('separate');
 	let timeMode = $state<TimeMode>(
 		initialEventDeadline?.isCurrent ? 'deadline' : DEFAULT_SETTINGS.timeMode
 	);
@@ -1128,6 +1129,54 @@
 		</div>
 
 		{#if result.ok}
+			<div class="chart-view-controls" role="group" aria-label="Chart view">
+				<span>Chart view</span>
+				<button
+					class="add-row"
+					class:quick-add-selected={chartView === 'separate'}
+					type="button"
+					aria-pressed={chartView === 'separate'}
+					onclick={() => (chartView = 'separate')}
+				>
+					Separate
+				</button>
+				<button
+					class="add-row"
+					class:quick-add-selected={chartView === 'together'}
+					type="button"
+					aria-pressed={chartView === 'together'}
+					onclick={() => (chartView = 'together')}
+				>
+					Together
+				</button>
+				<span>In Together view, each line is shown as a percentage of its own goal.</span>
+			</div>
+			{#if chartView === 'together'}
+				<div class="chart-grid chart-grid-combined">
+					<div class="chart-panel">
+						<ProgressTimeline
+							label="Event Pts + Event Badges"
+							track="eventPoints"
+							current={currentPoints}
+							target={targetPoints ?? 0}
+							projected={result.eventPoints.projectedTotal}
+							points={result.timeline}
+							checkpoints={[]}
+							durationDays={daysRemaining}
+							timeMode={timeMode}
+							startTimestamp={now}
+							expanded={false}
+							showChallengePoints={false}
+							togetherMode={true}
+							comparisonCurrent={currentBadges}
+							comparisonTarget={rewardSelection.ok ? rewardSelection.target : 1}
+							comparisonProjected={result.eventCurrency.projectedTotal}
+							allowExpansion={false}
+							onToggleExpand={() => {}}
+						/>
+					</div>
+				</div>
+			{:else}
 			<div class={{ 'chart-grid-expanded': expandedChart !== null, 'chart-grid': true }}>
 				<div
 					class={{
@@ -1148,6 +1197,12 @@
 						timeMode={timeMode}
 						startTimestamp={now}
 						expanded={expandedChart === 'eventPoints'}
+						showChallengePoints={true}
+						togetherMode={false}
+						comparisonCurrent={currentBadges}
+						comparisonTarget={rewardSelection.ok ? rewardSelection.target : 1}
+						comparisonProjected={result.eventCurrency.projectedTotal}
+						allowExpansion={true}
 						onToggleExpand={() => toggleChartExpansion('eventPoints')}
 					/>
 				</div>
@@ -1170,10 +1225,17 @@
 						timeMode={timeMode}
 						startTimestamp={now}
 						expanded={expandedChart === 'eventBadges'}
+						showChallengePoints={false}
+						togetherMode={false}
+						comparisonCurrent={currentPoints}
+						comparisonTarget={targetPoints ?? 1}
+						comparisonProjected={result.eventPoints.projectedTotal}
+						allowExpansion={true}
 						onToggleExpand={() => toggleChartExpansion('eventBadges')}
 					/>
 				</div>
 			</div>
+			{/if}
 
 			<div class="results" aria-live="polite">
 				<div class="section-heading">
@@ -1831,6 +1893,16 @@
 		border-bottom: 1px solid #eeeaf1;
 	}
 
+	.chart-view-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		margin-top: 18px;
+		color: #5f5965;
+		font-size: 0.88rem;
+	}
+
 	.chart-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1840,6 +1912,10 @@
 
 	.chart-panel {
 		min-width: 0;
+	}
+
+	.chart-grid-combined {
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	.chart-grid-expanded .chart-panel-expanded {

@@ -18,6 +18,12 @@
 		timeMode: TimeMode;
 		startTimestamp: number;
 		expanded: boolean;
+		showChallengePoints: boolean;
+		togetherMode: boolean;
+		comparisonCurrent: number;
+		comparisonTarget: number;
+		comparisonProjected: number;
+		allowExpansion: boolean;
 		onToggleExpand: () => void;
 	}
 
@@ -33,32 +39,56 @@
 		timeMode,
 		startTimestamp,
 		expanded,
+		showChallengePoints,
+		togetherMode,
+		comparisonCurrent,
+		comparisonTarget,
+		comparisonProjected,
+		allowExpansion,
 		onToggleExpand
 	}: Props = $props();
 
 	const left = 78;
-	const right = 590;
+	let right = $derived(showChallengePoints ? 590 : 640);
 	const top = 28;
 	const bottom = 250;
 	const viewBoxWidth = 680;
 	const viewBoxHeight = 310;
 	const numberFormat = new Intl.NumberFormat('en-US');
+	const percentFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 	const eventValue = (point: TimelinePoint) =>
 		track === 'eventPoints' ? point.eventPoints : point.eventBadges;
+	const percentOfGoal = (value: number, goal: number) => (value / Math.max(goal, 1)) * 100;
 	let hoveredIndex = $state<number | null>(null);
 	let lockedIndex = $state<number | null>(null);
 	let hoveredPoint = $derived(
 		hoveredIndex === null ? null : (points[hoveredIndex] ?? null)
 	);
-	let maxEvent = $derived(
-		Math.max(0, target, projected, ...points.map(eventValue), ...checkpoints.map(({ value }) => value))
-	);
+	let maxEvent = $derived.by(() => {
+		if (togetherMode) {
+			return Math.max(
+				100,
+				percentOfGoal(projected, target),
+				percentOfGoal(comparisonProjected, comparisonTarget),
+				...points.map((point) => percentOfGoal(point.eventPoints, target)),
+				...points.map((point) => percentOfGoal(point.eventBadges, comparisonTarget))
+			);
+		}
+		return Math.max(0, target, projected, ...points.map(eventValue), ...checkpoints.map(({ value }) => value));
+	});
 	let maxChallenge = $derived(
 		Math.max(200, ...points.map((point) => point.challengePoints))
 	);
 	const x = (timeDays: number) =>
 		left + ((right - left) * timeDays) / Math.max(durationDays, 0.0001);
-	const yEvent = (value: number) => bottom - ((bottom - top) * value) / Math.max(maxEvent, 1);
+	const yEvent = (value: number) => {
+		const plottedValue = togetherMode ? percentOfGoal(value, target) : value;
+		return bottom - ((bottom - top) * plottedValue) / Math.max(maxEvent, 1);
+	};
+	const yComparison = (value: number) => {
+		const plottedValue = percentOfGoal(value, comparisonTarget);
+		return bottom - ((bottom - top) * plottedValue) / Math.max(maxEvent, 1);
+	};
 	const yChallenge = (value: number) => bottom - ((bottom - top) * value) / maxChallenge;
 	let eventLine = $derived.by(() => {
 		const coordinates: string[] = [];
@@ -69,6 +99,19 @@
 			const previous = points[index - 1];
 			if (previous) coordinates.push(`${pointX},${yEvent(eventValue(previous))}`);
 			coordinates.push(`${pointX},${yEvent(eventValue(point))}`);
+		}
+
+		return coordinates.join(' ');
+	});
+	let comparisonLine = $derived.by(() => {
+		const coordinates: string[] = [];
+		for (let index = 0; index < points.length; index += 1) {
+			const point = points[index];
+			if (!point) continue;
+			const pointX = x(point.timeDays);
+			const previous = points[index - 1];
+			if (previous) coordinates.push(`${pointX},${yComparison(previous.eventBadges)}`);
+			coordinates.push(`${pointX},${yComparison(point.eventBadges)}`);
 		}
 
 		return coordinates.join(' ');
@@ -141,9 +184,14 @@
 			const horizontalDistance = x(point.timeDays) - pointerX;
 			const eventDistance =
 				horizontalDistance ** 2 + (yEvent(eventValue(point)) - pointerY) ** 2;
+			const comparisonDistance =
+				horizontalDistance ** 2 + (yComparison(point.eventBadges) - pointerY) ** 2;
 			const challengeDistance =
 				horizontalDistance ** 2 + (yChallenge(point.challengePoints) - pointerY) ** 2;
-			const distance = Math.min(eventDistance, challengeDistance);
+			const plottedDistances = [eventDistance];
+			if (togetherMode) plottedDistances.push(comparisonDistance);
+			if (showChallengePoints) plottedDistances.push(challengeDistance);
+			const distance = Math.min(...plottedDistances);
 			if (distance < closestDistance) {
 				closestDistance = distance;
 				closestIndex = index;
@@ -216,22 +264,42 @@
 	}
 </script>
 
-<section class="chart-card" aria-label={`${label} and challenge points over time`}>
+<section
+	class="chart-card"
+	aria-label={`${label}${togetherMode ? ' comparison' : showChallengePoints ? ' and challenge points' : ''} over time`}
+>
 	<div class="chart-heading">
 		<div>
 			<p class="eyebrow">{label}</p>
-			<h3>{numberFormat.format(current)} <span>/ {numberFormat.format(target)}</span></h3>
+			{#if togetherMode}
+				<h3>Goal progress</h3>
+				<p class="comparison-current">
+					Event Pts: {percentFormat.format(percentOfGoal(current, target))}% ·
+					Event Badges: {percentFormat.format(percentOfGoal(comparisonCurrent, comparisonTarget))}%
+				</p>
+			{:else}
+				<h3>{numberFormat.format(current)} <span>/ {numberFormat.format(target)}</span></h3>
+			{/if}
 		</div>
 	<div class="chart-actions">
-		<p class="projected">Projected: <strong>{numberFormat.format(projected)}</strong></p>
-		<button
-			class="chart-layout-button"
-			type="button"
-			aria-pressed={expanded}
-			onclick={onToggleExpand}
-		>
-			{expanded ? 'Exit expanded view' : 'Expand chart'}
-		</button>
+		{#if togetherMode}
+			<p class="projected">
+				Projected: <strong>Pts {percentFormat.format(percentOfGoal(projected, target))}%</strong>
+				· <strong>Badges {percentFormat.format(percentOfGoal(comparisonProjected, comparisonTarget))}%</strong>
+			</p>
+		{:else}
+			<p class="projected">Projected: <strong>{numberFormat.format(projected)}</strong></p>
+		{/if}
+		{#if allowExpansion}
+			<button
+				class="chart-layout-button"
+				type="button"
+				aria-pressed={expanded}
+				onclick={onToggleExpand}
+			>
+				{expanded ? 'Exit expanded view' : 'Expand chart'}
+			</button>
+		{/if}
 	</div>
 	</div>
 
@@ -239,7 +307,7 @@
 		class="chart"
 		viewBox="0 0 680 310"
 		role="img"
-		aria-label={`${label} and challenge points projected over ${numberFormat.format(durationDays)} days`}
+		aria-label={`${label}${togetherMode ? ' comparison' : showChallengePoints ? ' and challenge points' : ''} projected over ${numberFormat.format(durationDays)} days`}
 		{@attach attachChartHover}
 	>
 		{#each [0, 0.5, 1] as fraction}
@@ -251,30 +319,46 @@
 				y2={bottom - (bottom - top) * fraction}
 			/>
 			<text class="axis-value left-value" x={left - 10} y={bottom - (bottom - top) * fraction + 4}>
-				{numberFormat.format(Math.round(maxEvent * fraction))}
+				{togetherMode
+					? `${percentFormat.format(maxEvent * fraction)}%`
+					: numberFormat.format(Math.round(maxEvent * fraction))}
 			</text>
-			<text class="axis-value right-value" x={right + 10} y={bottom - (bottom - top) * fraction + 4}>
-				{numberFormat.format(Math.round(maxChallenge * fraction))}
-			</text>
+			{#if showChallengePoints}
+				<text class="axis-value right-value" x={right + 10} y={bottom - (bottom - top) * fraction + 4}>
+					{numberFormat.format(Math.round(maxChallenge * fraction))}
+				</text>
+			{/if}
 		{/each}
 
 		<line class="goal-line" x1={left} y1={yEvent(target)} x2={right} y2={yEvent(target)} />
-		{#each checkpoints as checkpoint}
-			<line
-				class="milestone-line"
-				x1={left}
-				y1={yEvent(checkpoint.value)}
-				x2={right}
-				y2={yEvent(checkpoint.value)}
-			/>
-		{/each}
+		{#if !togetherMode}
+			{#each checkpoints as checkpoint}
+				<line
+					class="milestone-line"
+					x1={left}
+					y1={yEvent(checkpoint.value)}
+					x2={right}
+					y2={yEvent(checkpoint.value)}
+				/>
+			{/each}
+		{/if}
 
 		<polyline class="event-line" points={eventLine} />
-		<polyline class="challenge-line" points={challengeLine} />
+		{#if togetherMode}
+			<polyline class="comparison-line" points={comparisonLine} />
+		{/if}
+		{#if showChallengePoints}
+			<polyline class="challenge-line" points={challengeLine} />
+		{/if}
 		{#if hoveredPoint}
 			<line class="hover-line" x1={x(hoveredPoint.timeDays)} y1={top} x2={x(hoveredPoint.timeDays)} y2={bottom} />
 			<circle class="hover-event-point" cx={x(hoveredPoint.timeDays)} cy={yEvent(eventValue(hoveredPoint))} r="5" />
-			<circle class="hover-challenge-point" cx={x(hoveredPoint.timeDays)} cy={yChallenge(hoveredPoint.challengePoints)} r="5" />
+			{#if togetherMode}
+				<circle class="hover-comparison-point" cx={x(hoveredPoint.timeDays)} cy={yComparison(hoveredPoint.eventBadges)} r="5" />
+			{/if}
+			{#if showChallengePoints}
+				<circle class="hover-challenge-point" cx={x(hoveredPoint.timeDays)} cy={yChallenge(hoveredPoint.challengePoints)} r="5" />
+			{/if}
 		{/if}
 
 		{#each xTicks as tick}
@@ -285,25 +369,35 @@
 		{/each}
 
 		<text class="axis-title left-title" x="14" y={(top + bottom) / 2} transform="rotate(-90 14 139)">
-			{track === 'eventPoints' ? 'Event Pts' : 'Event Badges'}
+			{togetherMode ? 'Goal completion (%)' : track === 'eventPoints' ? 'Event Pts' : 'Event Badges'}
 		</text>
-		<text
-			class="axis-title right-title"
-			x="665"
-			y={(top + bottom) / 2}
-			transform="rotate(90 665 139)"
-		>
-			Challenge points
-		</text>
+		{#if showChallengePoints}
+			<text
+				class="axis-title right-title"
+				x="665"
+				y={(top + bottom) / 2}
+				transform="rotate(90 665 139)"
+			>
+				Challenge points
+			</text>
+		{/if}
 	</svg>
 
 	<div class="chart-readout" role="status" aria-live="polite">
 		<div class="chart-readout-values">
 			{#if hoveredPoint}
 				<strong>{describePoint(hoveredPoint)} · {formatPointTime(hoveredPoint)}</strong>
-				<span>Event Pts: {numberFormat.format(hoveredPoint.eventPoints)}</span>
-				<span>Event Badges: {numberFormat.format(hoveredPoint.eventBadges)}</span>
-				<span>Challenge points: {numberFormat.format(hoveredPoint.challengePoints)}</span>
+				<span>
+					Event Pts: {numberFormat.format(hoveredPoint.eventPoints)}
+					{#if togetherMode} ({percentFormat.format(percentOfGoal(hoveredPoint.eventPoints, target))}%){/if}
+				</span>
+				<span>
+					Event Badges: {numberFormat.format(hoveredPoint.eventBadges)}
+					{#if togetherMode} ({percentFormat.format(percentOfGoal(hoveredPoint.eventBadges, comparisonTarget))}%){/if}
+				</span>
+				{#if showChallengePoints}
+								<span>Challenge points: {numberFormat.format(hoveredPoint.challengePoints)}</span>
+					{/if}
 				{#if hoveredPoint.challengeLives > 0}
 					<span>Challenge Live reward multiplier: {numberFormat.format(hoveredPoint.challengeLives)}×</span>
 				{/if}
@@ -319,8 +413,13 @@
 	</div>
 
 	<div class="legend">
-		<span><i class="event-key"></i>{track === 'eventPoints' ? 'Event Pts (left axis)' : 'Event Badges (left axis)'}</span>
-		<span><i class="challenge-key"></i>Challenge points (right axis)</span>
+		<span><i class="event-key"></i>{togetherMode ? 'Event Pts (% of goal)' : track === 'eventPoints' ? 'Event Pts' : 'Event Badges'}</span>
+		{#if togetherMode}
+			<span><i class="comparison-key"></i>Event Badges (% of goal)</span>
+		{/if}
+		{#if showChallengePoints}
+			<span><i class="challenge-key"></i>Challenge points (right axis)</span>
+		{/if}
 	</div>
 
 	{#if checkpoints.length > 0}
@@ -365,6 +464,12 @@
 		font-size: 0.75rem;
 		font-weight: 650;
 		cursor: pointer;
+	}
+
+	.comparison-current {
+		margin: 6px 0 0;
+		color: #625c68;
+		font-size: 0.82rem;
 	}
 
 	.eyebrow {
@@ -445,6 +550,7 @@
 	}
 
 	.event-line,
+	.comparison-line,
 	.challenge-line {
 		fill: none;
 		stroke-linecap: round;
@@ -454,6 +560,10 @@
 
 	.event-line {
 		stroke: #6944a1;
+	}
+
+	.comparison-line {
+		stroke: #16877a;
 	}
 
 	.challenge-line {
@@ -468,6 +578,7 @@
 	}
 
 	.hover-event-point,
+	.hover-comparison-point,
 	.hover-challenge-point {
 		stroke: #fff;
 		stroke-width: 2;
@@ -476,6 +587,10 @@
 
 	.hover-event-point {
 		fill: #6944a1;
+	}
+
+	.hover-comparison-point {
+		fill: #16877a;
 	}
 
 	.hover-challenge-point {
@@ -537,6 +652,10 @@
 
 	.event-key {
 		background: #6944a1;
+	}
+
+	.comparison-key {
+		background: #16877a;
 	}
 
 	.challenge-key {
