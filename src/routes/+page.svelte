@@ -341,12 +341,8 @@
 	}
 
 	function addEmptyReward(): void {
-		const rewardsWithoutWipe = rewardDrafts.filter(({ presetId }) => presetId !== 'wipeShop');
-		if (rewardsWithoutWipe.length < 20) {
-			rewardDrafts = [
-				...rewardsWithoutWipe,
-				{ name: '', badgesPerItem: undefined, quantity: undefined }
-			];
+		if (rewardDrafts.length < 20) {
+			rewardDrafts.push({ name: '', badgesPerItem: undefined, quantity: undefined });
 		}
 	}
 
@@ -1129,8 +1125,8 @@
 			</div>
 			<p class="field-note">
 				Quick-added rewards remain editable. Click a selected preset to remove it; character and
-				max-out presets replace one another. Wipe shop replaces all rewards; adding or quick-adding
-				another reward clears it. Shop names, costs, and stock caps are based on the
+				max-out presets replace one another. Wipe shop replaces all rewards; manually adding a row
+				keeps it, while choosing another quick preset replaces it. Shop names, costs, and stock caps are based on the
 				<a href="https://haneoka.org/en/guides/event-shop/#stock" target="_blank" rel="noreferrer">Haneoka Event Shop guide</a>.
 			</p>
 			<datalist id="event-shop-stock-items">

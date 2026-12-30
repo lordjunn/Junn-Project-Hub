@@ -56,13 +56,63 @@
 	const viewBoxHeight = 310;
 	const numberFormat = new Intl.NumberFormat('en-US');
 	const percentFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+	const zoomTimeFormat = new Intl.DateTimeFormat(undefined, {
+		month: 'short',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit'
+	});
+	const minimumZoomDays = 1 / 24;
+	let zoomLevel = $state(0);
+	let zoomCenterFraction = $state(0.5);
+	let zoomDomainDays = $derived(Math.max(durationDays, 0.0001));
+	let maxZoomLevel = $derived(
+		Math.max(0, Math.ceil(Math.log2(zoomDomainDays / minimumZoomDays)))
+	);
+	let currentZoomLevel = $derived(Math.min(zoomLevel, maxZoomLevel));
+	let visibleDurationDays = $derived(
+		Math.min(zoomDomainDays, Math.max(minimumZoomDays, zoomDomainDays / 2 ** currentZoomLevel))
+	);
+	let visibleStartDays = $derived(
+		Math.max(
+			0,
+			Math.min(
+				zoomDomainDays - visibleDurationDays,
+				zoomCenterFraction * zoomDomainDays - visibleDurationDays / 2
+			)
+		)
+	);
+	let visibleEndDays = $derived(visibleStartDays + visibleDurationDays);
+	let visiblePoints = $derived(
+		points.filter((point) => point.timeDays >= visibleStartDays && point.timeDays <= visibleEndDays)
+	);
+	let plotPoints = $derived.by(() => {
+		let previousPoint: TimelinePoint | null = null;
+		const inRange: TimelinePoint[] = [];
+		for (const point of points) {
+			if (point.timeDays < visibleStartDays) previousPoint = point;
+			else if (point.timeDays <= visibleEndDays) inRange.push(point);
+			else break;
+		}
+
+		const startPoint = previousPoint ?? inRange[0] ?? points[0];
+		const startsAtEvent = inRange[0]?.timeDays === visibleStartDays;
+		const plotted = startPoint && !startsAtEvent
+			? [{ ...startPoint, timeDays: visibleStartDays }, ...inRange]
+			: [...inRange];
+		const lastPoint = plotted[plotted.length - 1] ?? startPoint;
+		if (lastPoint && lastPoint.timeDays < visibleEndDays) {
+			plotted.push({ ...lastPoint, timeDays: visibleEndDays });
+		}
+		return plotted;
+	});
 	const eventValue = (point: TimelinePoint) =>
 		track === 'eventPoints' ? point.eventPoints : point.eventBadges;
 	const percentOfGoal = (value: number, goal: number) => (value / Math.max(goal, 1)) * 100;
 	let hoveredIndex = $state<number | null>(null);
 	let lockedIndex = $state<number | null>(null);
 	let hoveredPoint = $derived(
-		hoveredIndex === null ? null : (points[hoveredIndex] ?? null)
+		hoveredIndex === null ? null : (visiblePoints[hoveredIndex] ?? null)
 	);
 	let maxEvent = $derived.by(() => {
 		if (togetherMode) {
@@ -80,7 +130,7 @@
 		Math.max(200, ...points.map((point) => point.challengePoints))
 	);
 	const x = (timeDays: number) =>
-		left + ((right - left) * timeDays) / Math.max(durationDays, 0.0001);
+		left + ((right - left) * (timeDays - visibleStartDays)) / Math.max(visibleDurationDays, 0.0001);
 	const yEvent = (value: number) => {
 		const plottedValue = togetherMode ? percentOfGoal(value, target) : value;
 		return bottom - ((bottom - top) * plottedValue) / Math.max(maxEvent, 1);
@@ -92,11 +142,11 @@
 	const yChallenge = (value: number) => bottom - ((bottom - top) * value) / maxChallenge;
 	let eventLine = $derived.by(() => {
 		const coordinates: string[] = [];
-		for (let index = 0; index < points.length; index += 1) {
-			const point = points[index];
+		for (let index = 0; index < plotPoints.length; index += 1) {
+			const point = plotPoints[index];
 			if (!point) continue;
 			const pointX = x(point.timeDays);
-			const previous = points[index - 1];
+			const previous = plotPoints[index - 1];
 			if (previous) coordinates.push(`${pointX},${yEvent(eventValue(previous))}`);
 			coordinates.push(`${pointX},${yEvent(eventValue(point))}`);
 		}
@@ -105,11 +155,11 @@
 	});
 	let comparisonLine = $derived.by(() => {
 		const coordinates: string[] = [];
-		for (let index = 0; index < points.length; index += 1) {
-			const point = points[index];
+		for (let index = 0; index < plotPoints.length; index += 1) {
+			const point = plotPoints[index];
 			if (!point) continue;
 			const pointX = x(point.timeDays);
-			const previous = points[index - 1];
+			const previous = plotPoints[index - 1];
 			if (previous) coordinates.push(`${pointX},${yComparison(previous.eventBadges)}`);
 			coordinates.push(`${pointX},${yComparison(point.eventBadges)}`);
 		}
@@ -118,11 +168,11 @@
 	});
 	let challengeLine = $derived.by(() => {
 		const coordinates: string[] = [];
-		for (let index = 0; index < points.length; index += 1) {
-			const point = points[index];
+		for (let index = 0; index < plotPoints.length; index += 1) {
+			const point = plotPoints[index];
 			if (!point) continue;
 			const pointX = x(point.timeDays);
-			const previous = points[index - 1];
+			const previous = plotPoints[index - 1];
 			if (previous) coordinates.push(`${pointX},${yChallenge(previous.challengePoints)}`);
 			coordinates.push(`${pointX},${yChallenge(point.challengePoints)}`);
 		}
@@ -130,24 +180,28 @@
 		return coordinates.join(' ');
 	});
 	let xTicks = $derived.by(() => {
-		if (durationDays <= 0) return [{ timeDays: 0, label: 'Now' }];
-		const midpoint = durationDays / 2;
-		const middleLabel =
-			timeMode === 'days'
-				? `${numberFormat.format(Math.floor(midpoint))}d`
-				: new Intl.DateTimeFormat(undefined, {
-						month: 'short',
-						day: 'numeric',
-						hour: 'numeric'
-					}).format(new Date(startTimestamp + midpoint * 86400000));
+		const midpoint = (visibleStartDays + visibleEndDays) / 2;
+		const isZoomed = currentZoomLevel > 0;
+		const formatTick = (timeDays: number) =>
+			isZoomed
+				? zoomTimeFormat.format(new Date(startTimestamp + timeDays * 86400000))
+				: timeMode === 'days'
+					? `${numberFormat.format(Math.floor(timeDays))}d`
+					: zoomTimeFormat.format(new Date(startTimestamp + timeDays * 86400000));
 		return [
-			{ timeDays: 0, label: 'Now' },
-			{ timeDays: midpoint, label: middleLabel },
-			{ timeDays: durationDays, label: timeMode === 'deadline' ? 'Event ends' : 'End' }
+			{ timeDays: visibleStartDays, label: isZoomed ? formatTick(visibleStartDays) : 'Now' },
+			{ timeDays: midpoint, label: formatTick(midpoint) },
+			{
+				timeDays: visibleEndDays,
+				label: isZoomed ? formatTick(visibleEndDays) : timeMode === 'deadline' ? 'Event ends' : 'End'
+			}
 		];
 	});
 
 	function formatPointTime(point: TimelinePoint): string {
+		if (currentZoomLevel > 0) {
+			return zoomTimeFormat.format(new Date(startTimestamp + point.timeDays * 86400000));
+		}
 		if (point.action === 'start') return 'Now';
 		if (point.action === 'end') return timeMode === 'deadline' ? 'Event ends' : 'End';
 		if (timeMode === 'days') return `${numberFormat.format(Math.floor(point.timeDays))}d`;
@@ -178,8 +232,8 @@
 	} {
 		let closestIndex = 0;
 		let closestDistance = Number.POSITIVE_INFINITY;
-		for (let index = 0; index < points.length; index += 1) {
-			const point = points[index];
+		for (let index = 0; index < visiblePoints.length; index += 1) {
+			const point = visiblePoints[index];
 			if (!point) continue;
 			const horizontalDistance = x(point.timeDays) - pointerX;
 			const eventDistance =
@@ -206,7 +260,7 @@
 			hoveredIndex = lockedIndex;
 			return;
 		}
-		if (points.length === 0) return;
+		if (visiblePoints.length === 0) return;
 		const bounds = svg.getBoundingClientRect();
 		if (bounds.width === 0 || bounds.height === 0) return;
 
@@ -222,7 +276,7 @@
 
 	function handleChartClick(event: MouseEvent, svg: SVGSVGElement): void {
 		const bounds = svg.getBoundingClientRect();
-		if (bounds.width === 0 || bounds.height === 0 || points.length === 0) return;
+		if (bounds.width === 0 || bounds.height === 0 || visiblePoints.length === 0) return;
 		const pointerX = ((event.clientX - bounds.left) / bounds.width) * viewBoxWidth;
 		const pointerY = ((event.clientY - bounds.top) / bounds.height) * viewBoxHeight;
 		if (pointerX < left || pointerX > right || pointerY < top || pointerY > bottom) {
@@ -245,6 +299,30 @@
 	function clearLockedPoint(): void {
 		lockedIndex = null;
 		hoveredIndex = null;
+	}
+
+	function setZoomLevel(level: number): void {
+		const center = (visibleStartDays + visibleEndDays) / 2;
+		zoomCenterFraction = center / zoomDomainDays;
+		zoomLevel = Math.max(0, Math.min(maxZoomLevel, level));
+		clearLockedPoint();
+	}
+
+	function panZoomWindow(direction: -1 | 1): void {
+		const halfWindowFraction = visibleDurationDays / (2 * zoomDomainDays);
+		const currentCenterFraction = (visibleStartDays + visibleEndDays) / (2 * zoomDomainDays);
+		const nextCenterFraction = currentCenterFraction + direction * (visibleDurationDays * 0.8) / zoomDomainDays;
+		zoomCenterFraction = Math.max(
+			halfWindowFraction,
+			Math.min(1 - halfWindowFraction, nextCenterFraction)
+		);
+		clearLockedPoint();
+	}
+
+	function resetZoom(): void {
+		zoomLevel = 0;
+		zoomCenterFraction = 0.5;
+		clearLockedPoint();
 	}
 
 	function attachChartHover(svg: SVGSVGElement) {
@@ -302,6 +380,57 @@
 		{/if}
 	</div>
 	</div>
+
+	{#if expanded}
+		<div class="zoom-controls" aria-label="Expanded chart time zoom">
+			<span>
+				Showing {zoomTimeFormat.format(new Date(startTimestamp + visibleStartDays * 86400000))}
+				– {zoomTimeFormat.format(new Date(startTimestamp + visibleEndDays * 86400000))}
+			</span>
+			<div class="zoom-buttons">
+				<button
+					class="chart-layout-button"
+					type="button"
+					disabled={currentZoomLevel === 0 || visibleStartDays <= 0}
+					onclick={() => panZoomWindow(-1)}
+				>
+					Earlier
+				</button>
+				<button
+					class="chart-layout-button"
+					type="button"
+					disabled={currentZoomLevel === 0}
+					onclick={() => setZoomLevel(currentZoomLevel - 1)}
+				>
+					Zoom out
+				</button>
+				<button
+					class="chart-layout-button"
+					type="button"
+					disabled={currentZoomLevel >= maxZoomLevel}
+					onclick={() => setZoomLevel(currentZoomLevel + 1)}
+				>
+					Zoom in
+				</button>
+				<button
+					class="chart-layout-button"
+					type="button"
+					disabled={currentZoomLevel === 0 || visibleEndDays >= durationDays}
+					onclick={() => panZoomWindow(1)}
+				>
+					Later
+				</button>
+				<button
+					class="chart-layout-button"
+					type="button"
+					disabled={currentZoomLevel === 0}
+					onclick={resetZoom}
+				>
+					Reset
+				</button>
+			</div>
+		</div>
+	{/if}
 
 	<svg
 		class="chart"
@@ -453,6 +582,23 @@
 		gap: 8px;
 	}
 
+	.zoom-controls {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-top: 12px;
+		color: #625c68;
+		font-size: 0.8rem;
+	}
+
+	.zoom-buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
 	.chart-layout-button,
 	.chart-clear-button {
 		padding: 6px 10px;
@@ -464,6 +610,11 @@
 		font-size: 0.75rem;
 		font-weight: 650;
 		cursor: pointer;
+	}
+
+	.chart-layout-button:disabled {
+		cursor: not-allowed;
+		opacity: 0.5;
 	}
 
 	.comparison-current {
