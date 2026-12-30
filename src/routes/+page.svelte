@@ -48,6 +48,7 @@
 	const dayMilliseconds = 86400000;
 	const gameResetOffsetMilliseconds = 8 * 60 * 60 * 1000;
 	const gameResetHour = 3;
+	const naturalFlameGainHour = 9;
 	const eventSrTargets = new Set<number>(EVENT_CHARACTER_REWARD_POINTS);
 	const quickTargetPoints = [75000, 525000, 900000] as const;
 	const DEFAULT_SETTINGS = {
@@ -110,6 +111,13 @@
 				gameResetHour
 			) - gameResetOffsetMilliseconds;
 		return resetToday > timestamp ? resetToday : resetToday + dayMilliseconds;
+	}
+
+	function getNextNaturalFlameGainTimestamp(timestamp: number): number {
+		const nextGain = new Date(timestamp);
+		nextGain.setHours(naturalFlameGainHour, 0, 0, 0);
+		if (nextGain.getTime() <= timestamp) nextGain.setDate(nextGain.getDate() + 1);
+		return nextGain.getTime();
 	}
 
 	function getNumericInput(target: EventTarget | null): HTMLInputElement | null {
@@ -176,10 +184,18 @@
 		}
 	}
 
+	function presetIdForReward(reward: Pick<RewardDraft, 'name' | 'badgesPerItem' | 'quantity'>) {
+		return quickRewardPresets.find(
+			({ reward: presetReward }) =>
+				reward.name === presetReward.name &&
+				reward.badgesPerItem === presetReward.badgesPerItem &&
+				reward.quantity === presetReward.quantity
+		)?.id;
+	}
+
 	function addQuickReward(preset: QuickRewardPreset): void {
-		const selectedIndex = rewardDrafts.findIndex(({ presetId }) => presetId === preset.id);
-		if (selectedIndex !== -1) {
-			const remainingRewards = rewardDrafts.filter((_, index) => index !== selectedIndex);
+		if (rewardDrafts.some(({ presetId }) => presetId === preset.id)) {
+			const remainingRewards = rewardDrafts.filter(({ presetId }) => presetId !== preset.id);
 			rewardDrafts =
 				remainingRewards.length > 0
 					? remainingRewards
@@ -240,6 +256,27 @@
 		const regularLivesPerDay = Math.ceil(dailyFlames / flamesPerPlay);
 		const minutesPerDay = regularLivesPerDay * ESTIMATED_LIVE_DURATION_MINUTES;
 		return `${dailyLivesFormat.format(regularLivesPerDay)} Free Lives · ${numberFormat.format(minutesPerDay)} min/day`;
+	}
+
+	function formatChallengeBundleSummary(bundleSizes: number[]): string {
+		const groups: { size: number; count: number }[] = [];
+		for (const size of bundleSizes) {
+			const existing = groups.find((group) => group.size === size);
+			if (existing) existing.count += 1;
+			else groups.push({ size, count: 1 });
+		}
+
+		return groups
+			.map(({ size, count }) => `${numberFormat.format(count)}× ${numberFormat.format(size)}-live`)
+			.join(' + ');
+	}
+
+	function addFirstCopyBadges(): void {
+		if (!Number.isSafeInteger(currentBadges) || currentBadges < 0) {
+			currentBadges = 75000;
+		} else if (currentBadges <= Number.MAX_SAFE_INTEGER - 75000) {
+			currentBadges += 75000;
+		}
 	}
 
 	function formatGoalCompletionTime(timeDays: number): string {
@@ -366,7 +403,7 @@
 		const baseName = `${name} copy`;
 		let candidate = baseName;
 		let suffix = 2;
-		while (existingNames.has(candidate.toLowerCase())) {
+		 while (existingNames.has(candidate.toLowerCase())) {
 			candidate = `${baseName} ${suffix}`;
 			suffix += 1;
 		}
@@ -389,7 +426,10 @@
 		currentBadges = plan.currentBadges;
 		rewardDrafts =
 			plan.badgeRewards.length > 0
-				? plan.badgeRewards.map((reward) => ({ ...reward }))
+				? plan.badgeRewards.map((reward) => ({
+						...reward,
+						presetId: presetIdForReward(reward)
+					}))
 				: [{ name: '', badgesPerItem: undefined, quantity: undefined }];
 		challengeCharacterBonusPercent = plan.challengeCharacterBonusPercent;
 		challengeSnapshotBonusPercent = plan.challengeSnapshotBonusPercent;
@@ -464,9 +504,25 @@
 			? (endTimestamp - now) / dayMilliseconds
 			: (daysInput ?? NaN)
 	);
-	let fullFlameDays = $derived(
-		Number.isFinite(daysRemaining) ? Math.floor(Math.max(0, daysRemaining)) : NaN
-	);
+	let naturalFlameGainDays = $derived.by(() => {
+		if (!Number.isFinite(endTimestamp) || endTimestamp <= now) return [];
+		const gainDays: number[] = [];
+		const todayAtNine = new Date(now);
+		todayAtNine.setHours(naturalFlameGainHour, 0, 0, 0);
+		const todayAtNinePm = new Date(todayAtNine);
+		todayAtNinePm.setHours(21, 0, 0, 0);
+		if (now >= todayAtNine.getTime() && now < todayAtNinePm.getTime()) {
+			gainDays.push(0);
+		}
+
+		const nextGain = new Date(getNextNaturalFlameGainTimestamp(now));
+		while (nextGain.getTime() < endTimestamp) {
+			gainDays.push((nextGain.getTime() - now) / dayMilliseconds);
+			nextGain.setDate(nextGain.getDate() + 1);
+		}
+		return gainDays;
+	});
+	let naturalFlameGainCount = $derived(naturalFlameGainDays.length);
 	let regularYields = $derived(
 		calculateFreeLiveYields({
 			rank: regularScoreRank,
@@ -564,7 +620,8 @@
 
 		return calculateEventPlan({
 			daysRemaining,
-			flameDays: fullFlameDays,
+			flameDays: naturalFlameGainCount,
+			flameGainDays: naturalFlameGainDays,
 			eventCurrency: {
 				current: currentBadges,
 				target: rewardSelection.target,
@@ -593,7 +650,15 @@
 				flamesPerPlay,
 				adResetDays
 			},
-			skips: { flamesPerDay: skipFlamesPerDay },
+			skips: {
+				flamesPerDay: skipFlamesPerDay,
+				eventPointsPerFlame:
+					regularYields.yields.eventPointsPerPlay / flamesPerPlay,
+				eventBadgesPerFlame:
+					regularYields.yields.badgesPerPlay / flamesPerPlay,
+				challengePointsPerFlame:
+					regularYields.yields.challengePointsPerPlay / flamesPerPlay
+			},
 			challengePointsPerRegularPlay: regularYields.yields.challengePointsPerPlay
 		});
 	});
@@ -601,7 +666,9 @@
 	let challengeAdvice = $derived.by(() => {
 		if (!result.ok) return '';
 		const spend = result.challengeSpend;
-		if (spend.reason === 'complete') return 'The planned Free Lives already cover both selected goals.';
+		if (spend.reason === 'complete' || spend.runs === 0) {
+			return 'The planned Free Lives and funded daily skips already cover both selected goals.';
+		}
 		if (spend.reason === 'wait-for-checkpoint') {
 			return `Use ${numberFormat.format(spend.regularPlaysToCheckpoint ?? 0)} Free Lives first to reach the next Event Pts checkpoint at ${numberFormat.format(spend.checkpointTarget ?? 0)} Pts; the preferred bundle isn't affordable yet.`;
 		}
@@ -616,7 +683,7 @@
 			return `Use ${numberFormat.format(regularPlays)} ${freeLivesLabel} first to reach ${numberFormat.format(spend.checkpointTarget ?? 0)} Event Pts, then use Challenge Live ${spend.plays} time${spend.plays === 1 ? '' : 's'} as CP allows.`;
 		}
 		if (spend.reason === 'goal') {
-			return `Use Challenge Live ${spend.plays} time${spend.plays === 1 ? '' : 's'} to reach both goals, including CP earned from the planned Free Lives.`;
+			return `Use Challenge Live ${spend.plays} time${spend.plays === 1 ? '' : 's'} to reach both goals, including CP earned from funded daily skips and planned Free Lives.`;
 		}
 		if (spend.reason === 'threshold') {
 			return `The projected CP balance reaches the ${numberFormat.format(challengeSpendThreshold)} CP threshold. Use Challenge Live ${spend.plays} time${spend.plays === 1 ? '' : 's'}.`;
@@ -638,16 +705,16 @@
 				projection.additionalFlamesNeeded,
 				flamesGainedPerDay,
 				adsPerDay,
-				fullFlameDays,
+				naturalFlameGainCount,
 				adResetDays.length
 			);
 			if (!recommendation) return null;
 
 			const actions: string[] = [];
-			if (recommendation.adsPerDay > adsPerDay) {
-				const additionalAds = recommendation.adsPerDay - adsPerDay;
+			if (recommendation.totalAdditionalAds > 0) {
+				const additionalAdsPerReset = recommendation.adsPerDay - adsPerDay;
 				actions.push(
-					`watch ${additionalAds} more ad${additionalAds === 1 ? '' : 's'} per reset (for ${recommendation.adsPerDay} total)`
+					`watch ${numberFormat.format(recommendation.totalAdditionalAds)} additional ads total across ${numberFormat.format(adResetDays.length)} remaining resets (${numberFormat.format(additionalAdsPerReset)} more per reset; ${numberFormat.format(recommendation.adsPerDay)} per reset total)`
 				);
 			}
 			if (recommendation.flamesGainedPerDay > flamesGainedPerDay) {
@@ -679,9 +746,10 @@
 			flamesPerPlay,
 			projection.flamesUsedForSkips,
 			flamesGainedPerDay,
-			fullFlameDays,
+			naturalFlameGainCount,
 			adResetDays,
-			adsPerDay
+			adsPerDay,
+			naturalFlameGainDays
 		);
 		if (completionDays === null || (!alreadyReached && completionDays >= daysRemaining)) {
 			return null;
@@ -905,6 +973,9 @@
 				<span>Current Event Badges</span>
 				<input type="number" min="0" step="1" bind:value={currentBadges} />
 			</label>
+			<button class="add-row badge-shortcut" type="button" onclick={addFirstCopyBadges}>
+				Add +75,000 Event Badges (first copy already bought)
+			</button>
 			{#if rewardSelection.ok}
 				<p class="total-line">
 					Selected Event Badge goal: <strong>{numberFormat.format(rewardSelection.target)}</strong>
@@ -1028,11 +1099,13 @@
 				{/if}
 			</div>
 			<p class="field-note">
-				Skip flames are reserved once per remaining event day. Date/time mode uses your local time.
-				Natural flames recharge at 1 per 30 minutes; the default of 20 per day assumes 10 awake hours
-				within a 9 a.m.–9 p.m. day. Adjust it to fit your routine. Daily gains count for each complete
-				24 hours. Ads reset at 3 a.m. Malaysia Time (MYT, UTC+8); the next reset is {nextAdResetLabel}
-				in your browser's timezone. Skip counts and rewards are not estimated.
+				Projection = (number of 9 a.m. gains × Natural flames gained per day) + (ads per reset × 10 ×
+				number of ad resets). There is no separate overnight-rest bonus. After 9 p.m., wait for the next
+				local 9 a.m.; at 11 p.m., tomorrow's 9 a.m. is day one. Natural gains at or after the event end
+				are not counted, so a 9 a.m. deadline three days away gives 3 gains at 9 a.m. and 2 at 10 p.m.
+				Ads reset at 3 a.m. Malaysia Time (MYT, UTC+8); the next reset is {nextAdResetLabel} in your
+				browser's timezone. Funded daily skips spend their selected flames and count Event Pts, Event Badges,
+				and CP at the configured Free Live yield per flame.
 			</p>
 			{#if data.eventDeadline?.isCurrent}
 				<p class="field-note" role="status">
@@ -1163,12 +1236,15 @@
 						<span>
 							Challenge Live count: {numberFormat.format(result.challengeSpend.plays)}
 							{#if result.challengeSpend.bundleSizes.length > 0}
-								({result.challengeSpend.bundleSizes.map((size) => `${numberFormat.format(size)}×`).join(' + ')} Event Pts and Event Badge rewards)
+								({formatChallengeBundleSummary(result.challengeSpend.bundleSizes)} Event Pts and Event Badge rewards)
 							{/if}
 							· {numberFormat.format(result.challengeSpend.pointsSpent)} CP spent
 						</span>
-						<span>{dailyPointsFormat.format(result.flameProjection.challengePointsPerDay)} CP/day after daily skip spend</span>
+						<span>{dailyPointsFormat.format(result.flameProjection.challengePointsPerDay)} CP/day from daily flame gains and ads</span>
 						<span>+{numberFormat.format(result.challengeSpend.pointsEarnedFromRegularPlays)} CP from Free Lives</span>
+						{#if result.challengeSpend.pointsEarnedFromSkips > 0}
+							<span>+{numberFormat.format(result.challengeSpend.pointsEarnedFromSkips)} CP from daily skips</span>
+						{/if}
 						<span>{numberFormat.format(result.challengeSpend.pointsAvailable)} CP before spending</span>
 						<span>{numberFormat.format(result.challengeSpend.pointsLeft)} CP left</span>
 					</div>
@@ -1196,6 +1272,11 @@
 						{#if result.flameProjection.flamesUsedForSkips > 0}
 							<span>
 								{numberFormat.format(skipFlamesPerDay)}/day for skips · {numberFormat.format(result.flameProjection.flamesUsedForSkips)} total through the event
+							</span>
+						{/if}
+						{#if result.flameProjection.fundedSkipFlames > 0}
+							<span>
+								{numberFormat.format(result.flameProjection.fundedSkipFlames)} skip flames funded · rewards included
 							</span>
 						{/if}
 						{#if result.flameProjection.unfundedSkipFlames > 0}
@@ -1243,9 +1324,9 @@
 			rounds down independently. Free Live CP uses the rank's base CP per flame and ignores both
 			bonuses. Challenge Live bundles use 200, 400, 800, or 1,600 CP. The selected bundle is preferred;
 			smaller bundles can be used to land on a checkpoint or goal. Event Pts and Event Badge rewards
-			scale at the same rate per 200 CP. Skip flames are reserved daily before Free Lives are projected;
-			the calculator does not estimate skip counts or rewards. The plan counts
-			only full-day flame gains and scheduled ad resets. Estimated live time assumes up to
+			scale at the same rate per 200 CP. Funded daily skips count Event Pts, Event Badges, and CP at the
+			configured Free Live yield per flame. Natural flames are counted at 9 a.m. local
+			time; ads reset on their schedule. Estimated live time assumes up to
 			{ESTIMATED_LIVE_DURATION_MINUTES} minutes for each planned Free Live or Challenge Live.
 		</p>
 

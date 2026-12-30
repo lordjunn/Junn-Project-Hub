@@ -122,6 +122,9 @@
 		if (point.action === 'regular-live') {
 			return `Free Live #${numberFormat.format(point.playNumber ?? 0)}`;
 		}
+		if (point.action === 'daily-skip') {
+			return `Daily Skip #${numberFormat.format(point.playNumber ?? 0)}`;
+		}
 		const rewardMultiplier = numberFormat.format(point.challengeLives);
 		return `Challenge Live #${numberFormat.format(point.playNumber ?? 0)} (${numberFormat.format(point.challengePointsSpent)} CP spent; ${rewardMultiplier}× Event Pts and Event Badge rewards)`;
 	}

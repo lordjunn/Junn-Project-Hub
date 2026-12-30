@@ -92,10 +92,52 @@ describe('daily skip flame reservation', () => {
 		expect(result.eventPoints.projectedTotal).toBe(0);
 		expect(result.eventCurrency.projectedTotal).toBe(0);
 		expect(result.challengeSpend.pointsAvailable).toBe(0);
-		expect(result.timeline).toHaveLength(2);
+		expect(result.timeline).toHaveLength(3);
+		expect(result.timeline[1]?.action).toBe('daily-skip');
 	});
 
-	it('deducts the daily skip spend from flame and CP projections', () => {
+	it('includes funded daily skip rewards in Event Pts, Badges, and CP', () => {
+		const input = sampleInput();
+		input.daysRemaining = 1;
+		input.flameDays = 0;
+		input.eventCurrency.current = 0;
+		input.eventCurrency.target = 10;
+		input.eventCurrency.pointsPerPlay = 1;
+		input.eventCurrency.pointsPerChallengeLive = 100;
+		input.eventCurrency.checkpoints = [];
+		input.eventPoints.current = 0;
+		input.eventPoints.target = 10;
+		input.eventPoints.pointsPerPlay = 1;
+		input.eventPoints.pointsPerChallengeLive = 100;
+		input.eventPoints.checkpoints = [];
+		input.challenge.currentPoints = 0;
+		input.flames = {
+			current: 10,
+			gainedPerDay: 0,
+			adsPerDay: 0,
+			flamesPerPlay: 1,
+			adResetDays: []
+		};
+		input.skips = {
+			flamesPerDay: 10,
+			eventPointsPerFlame: 1,
+			eventBadgesPerFlame: 2,
+			challengePointsPerFlame: 5
+		};
+
+		const result = calculateEventPlan(input);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.flameProjection.fundedSkipFlames).toBe(10);
+		expect(result.eventPoints.projectedTotal).toBe(10);
+		expect(result.eventCurrency.projectedTotal).toBe(20);
+		expect(result.challengeSpend.pointsEarnedFromSkips).toBe(50);
+		expect(result.challengeSpend.pointsAvailable).toBe(50);
+		expect(result.timeline.find((point) => point.action === 'daily-skip')?.challengePoints).toBe(50);
+	});
+
+	it('counts skip CP while reserving flames away from regular lives', () => {
 		const input = sampleInput();
 		input.daysRemaining = 4;
 		input.flameDays = 4;
@@ -120,7 +162,7 @@ describe('daily skip flame reservation', () => {
 			regularPlayCapacity: 26,
 			regularPlaysAvailableToday: 6
 		});
-		expect(result.flameProjection.challengePointsPerDay).toBeCloseTo(1000 / 3);
+		expect(result.flameProjection.challengePointsPerDay).toBe(500);
 	});
 
 	it('deducts selected skip flames before calculating regular-live capacity', () => {
@@ -168,14 +210,16 @@ describe('flame guidance', () => {
 	it('recommends the minimum added ads that covers the current flame shortfall', () => {
 		expect(recommendFlameUsage(46, 30, 0, 7, 7)).toEqual({
 			flamesGainedPerDay: 30,
-			adsPerDay: 1
+			adsPerDay: 1,
+			totalAdditionalAds: 7
 		});
 	});
 
 	it('combines the maximum ad rate with up to 30 natural flames per day when needed', () => {
 		expect(recommendFlameUsage(200, 10, 0, 5, 5)).toEqual({
 			flamesGainedPerDay: 30,
-			adsPerDay: 2
+			adsPerDay: 2,
+			totalAdditionalAds: 10
 		});
 		expect(recommendFlameUsage(201, 10, 0, 5, 5)).toBeNull();
 	});
