@@ -24,7 +24,14 @@
 		name: string;
 		badgesPerItem: number | undefined;
 		quantity: number | undefined;
-		presetId?: 'maxedCharacter' | 'character' | 'gachaTickets';
+		presetId?: 'maxedCharacter' | 'character' | 'gachaTickets' | 'wipeShop';
+	}
+
+	interface EventShopStockItem {
+		name: string;
+		selection: string;
+		badgesPerExchange: number;
+		maxExchanges: number | null;
 	}
 
 	interface QuickRewardPreset {
@@ -93,6 +100,161 @@
 			id: 'gachaTickets',
 			label: 'Gacha tickets x3 (100k each)',
 			reward: { name: 'Gacha ticket', badgesPerItem: 100000, quantity: 3 }
+		},
+		{
+			id: 'wipeShop',
+			label: 'Wipe shop (2,924,500)',
+			reward: {
+				name: 'All limited-stock Event Shop items',
+				badgesPerItem: 2924500,
+				quantity: 1
+			}
+		}
+	];
+	const eventShopStockItems: EventShopStockItem[] = [
+		{
+			name: 'Event Snapshot (first copy)',
+			selection: 'Event Snapshot — 75,000 badges/exchange · max 1',
+			badgesPerExchange: 75000,
+			maxExchanges: 1
+		},
+		{
+			name: 'Event Snapshot (additional copy)',
+			selection: 'Event Snapshot — 100,000 badges/exchange · max 4',
+			badgesPerExchange: 100000,
+			maxExchanges: 4
+		},
+		{
+			name: 'Our Notes Gacha Ticket',
+			selection: 'Our Notes Gacha Ticket — 100,000 badges/exchange · max 3',
+			badgesPerExchange: 100000,
+			maxExchanges: 3
+		},
+		{
+			name: 'Song Ticket',
+			selection: 'Song Ticket — 5,000 badges/exchange · max 10',
+			badgesPerExchange: 5000,
+			maxExchanges: 10
+		},
+		{
+			name: 'Crystal of Miracle (5)',
+			selection: 'Crystal of Miracle (5) — 13,500 badges/exchange · max 6',
+			badgesPerExchange: 13500,
+			maxExchanges: 6
+		},
+		{
+			name: 'Crystal of Fortune (5)',
+			selection: 'Crystal of Fortune (5) — 7,200 badges/exchange · max 10',
+			badgesPerExchange: 7200,
+			maxExchanges: 10
+		},
+		{
+			name: 'SP Skill Upgrade Ticket (5)',
+			selection: 'SP Skill Upgrade Ticket (5) — 13,500 badges/exchange · max 20',
+			badgesPerExchange: 13500,
+			maxExchanges: 20
+		},
+		{
+			name: 'Skill Upgrade Ticket (5)',
+			selection: 'Skill Upgrade Ticket (5) — 7,200 badges/exchange · max 20',
+			badgesPerExchange: 7200,
+			maxExchanges: 20
+		},
+		{
+			name: 'LIVE Skill Upgrade Ticket (5)',
+			selection: 'LIVE Skill Upgrade Ticket (5) — 2,100 badges/exchange · max 45',
+			badgesPerExchange: 2100,
+			maxExchanges: 45
+		},
+		{
+			name: 'GEKISO Skill Upgrade Ticket (5)',
+			selection: 'GEKISO Skill Upgrade Ticket (5) — 2,100 badges/exchange · max 45',
+			badgesPerExchange: 2100,
+			maxExchanges: 45
+		},
+		{
+			name: 'Hope Prism (5)',
+			selection: 'Hope Prism (5) — 13,500 badges/exchange · max 15',
+			badgesPerExchange: 13500,
+			maxExchanges: 15
+		},
+		{
+			name: 'Band Prisms (5)',
+			selection: 'Band Prisms (5) — 7,200 badges/exchange · max 30',
+			badgesPerExchange: 7200,
+			maxExchanges: 30
+		},
+		{
+			name: 'Attribute Fragments (L, 120)',
+			selection: 'Attribute Fragments (L, 120) — 5,500 badges/exchange · max 50',
+			badgesPerExchange: 5500,
+			maxExchanges: 50
+		},
+		{
+			name: 'Attribute Fragments (M, 240)',
+			selection: 'Attribute Fragments (M, 240) — 5,500 badges/exchange · max 50',
+			badgesPerExchange: 5500,
+			maxExchanges: 50
+		},
+		{
+			name: 'Attribute Fragments (S, 400)',
+			selection: 'Attribute Fragments (S, 400) — 5,500 badges/exchange · max 50',
+			badgesPerExchange: 5500,
+			maxExchanges: 50
+		},
+		{
+			name: 'Member EXP (20,000)',
+			selection: 'Member EXP (20,000) — 1,100 badges/exchange · max 20',
+			badgesPerExchange: 1100,
+			maxExchanges: 20
+		},
+		{
+			name: 'Snapshot EXP (20,000)',
+			selection: 'Snapshot EXP (20,000) — 1,100 badges/exchange · max 20',
+			badgesPerExchange: 1100,
+			maxExchanges: 20
+		},
+		{
+			name: 'Coin (60,000)',
+			selection: 'Coin (60,000) — 2,800 badges/exchange · max 20',
+			badgesPerExchange: 2800,
+			maxExchanges: 20
+		},
+		{
+			name: 'Attribute Fragments (L, 3)',
+			selection: 'Attribute Fragments (L, 3) — 1,800 badges/exchange · unlimited',
+			badgesPerExchange: 1800,
+			maxExchanges: null
+		},
+		{
+			name: 'Attribute Fragments (M, 6)',
+			selection: 'Attribute Fragments (M, 6) — 1,800 badges/exchange · unlimited',
+			badgesPerExchange: 1800,
+			maxExchanges: null
+		},
+		{
+			name: 'Attribute Fragments (S, 10)',
+			selection: 'Attribute Fragments (S, 10) — 1,800 badges/exchange · unlimited',
+			badgesPerExchange: 1800,
+			maxExchanges: null
+		},
+		{
+			name: 'Member EXP (1)',
+			selection: 'Member EXP (1) — 1 badge/exchange · unlimited',
+			badgesPerExchange: 1,
+			maxExchanges: null
+		},
+		{
+			name: 'Snapshot EXP (1)',
+			selection: 'Snapshot EXP (1) — 1 badge/exchange · unlimited',
+			badgesPerExchange: 1,
+			maxExchanges: null
+		},
+		{
+			name: 'Coin (1)',
+			selection: 'Coin (1) — 1 badge/exchange · unlimited',
+			badgesPerExchange: 1,
+			maxExchanges: null
 		}
 	];
 
@@ -179,9 +341,31 @@
 	}
 
 	function addEmptyReward(): void {
-		if (rewardDrafts.length < 20) {
-			rewardDrafts.push({ name: '', badgesPerItem: undefined, quantity: undefined });
+		const rewardsWithoutWipe = rewardDrafts.filter(({ presetId }) => presetId !== 'wipeShop');
+		if (rewardsWithoutWipe.length < 20) {
+			rewardDrafts = [
+				...rewardsWithoutWipe,
+				{ name: '', badgesPerItem: undefined, quantity: undefined }
+			];
 		}
+	}
+
+	function updateRewardName(index: number, event: Event): void {
+		const input = event.currentTarget;
+		if (!(input instanceof HTMLInputElement)) return;
+		const selection = input.value;
+		const stockItem = eventShopStockItems.find((item) => item.selection === selection);
+		const updatedRewards = [...rewardDrafts];
+		const reward = { ...updatedRewards[index], presetId: undefined };
+		if (stockItem) {
+			reward.name = stockItem.name;
+			reward.badgesPerItem = stockItem.badgesPerExchange;
+			reward.quantity = stockItem.maxExchanges ?? 1;
+		} else {
+			reward.name = selection;
+		}
+		updatedRewards[index] = reward;
+		rewardDrafts = updatedRewards;
 	}
 
 	function presetIdForReward(reward: Pick<RewardDraft, 'name' | 'badgesPerItem' | 'quantity'>) {
@@ -202,22 +386,28 @@
 					: [{ name: '', badgesPerItem: undefined, quantity: undefined }];
 			return;
 		}
+		if (preset.id === 'wipeShop') {
+			rewardDrafts = [{ ...preset.reward, presetId: preset.id }];
+			return;
+		}
 		const conflictingPresetId =
 			preset.id === 'character'
 				? 'maxedCharacter'
 				: preset.id === 'maxedCharacter'
 					? 'character'
 					: null;
-		const nextRewards = conflictingPresetId
-			? rewardDrafts.filter(({ presetId }) => presetId !== conflictingPresetId)
-			: [...rewardDrafts];
+		const nextRewards = rewardDrafts.filter(
+			({ presetId }) => presetId !== 'wipeShop' && presetId !== conflictingPresetId
+		);
 		if (nextRewards.length >= 20) return;
 		nextRewards.push({ ...preset.reward, presetId: preset.id });
 		rewardDrafts = nextRewards;
 	}
 
 	function isQuickRewardDisabled(preset: QuickRewardPreset): boolean {
-		if (rewardDrafts.some(({ presetId }) => presetId === preset.id)) return false;
+		if (preset.id === 'wipeShop' || rewardDrafts.some(({ presetId }) => presetId === preset.id)) {
+			return false;
+		}
 		const conflictingPresetId =
 			preset.id === 'character'
 				? 'maxedCharacter'
@@ -225,7 +415,7 @@
 					? 'character'
 					: null;
 		return (
-			rewardDrafts.length >= 20 &&
+			rewardDrafts.filter(({ presetId }) => presetId !== 'wipeShop').length >= 20 &&
 			!rewardDrafts.some(({ presetId }) => presetId === conflictingPresetId)
 		);
 	}
@@ -939,15 +1129,28 @@
 			</div>
 			<p class="field-note">
 				Quick-added rewards remain editable. Click a selected preset to remove it; character and
-				max-out presets replace one another.
+				max-out presets replace one another. Wipe shop replaces all rewards; adding or quick-adding
+				another reward clears it. Shop names, costs, and stock caps are based on the
+				<a href="https://haneoka.org/en/guides/event-shop/#stock" target="_blank" rel="noreferrer">Haneoka Event Shop guide</a>.
 			</p>
+			<datalist id="event-shop-stock-items">
+				{#each eventShopStockItems as item}
+					<option value={item.selection}></option>
+				{/each}
+			</datalist>
 
 			<div class="reward-list">
 				{#each rewardDrafts as reward, index}
 					<div class="reward-row">
 						<label>
 							<span>Reward name</span>
-							<input type="text" maxlength="80" bind:value={reward.name} />
+							<input
+								type="text"
+								maxlength="80"
+								list="event-shop-stock-items"
+								value={reward.name}
+								oninput={(event) => updateRewardName(index, event)}
+							/>
 						</label>
 						<label>
 							<span>Event Badges per item</span>
@@ -1067,7 +1270,7 @@
 					<input type="number" min="0" step="1" bind:value={flamesGainedPerDay} />
 				</label>
 				<label>
-					<span>Flames spent on skips per day</span>
+					<span>Flames spent per skip (one per reset)</span>
 					<input type="number" min="0" max="16" step="1" bind:value={skipFlamesPerDay} />
 				</label>
 				<label>
@@ -1105,8 +1308,8 @@
 				local 9 a.m.; at 11 p.m., tomorrow's 9 a.m. is day one. Natural gains at or after the event end
 				are not counted, so a 9 a.m. deadline three days away gives 3 gains at 9 a.m. and 2 at 10 p.m.
 				Ads reset at 3 a.m. Malaysia Time (MYT, UTC+8); the next reset is {nextAdResetLabel} in your
-				browser's timezone. Funded daily skips spend their selected flames and count Event Pts, Event Badges,
-				and CP at the configured Free Live yield per flame.
+				browser's timezone. At most one daily skip is available per 3 a.m. MYT reset window, including the current
+				window. Funded skips count Event Pts, Event Badges, and CP at the configured Free Live yield per flame.
 			</p>
 			{#if data.eventDeadline?.isCurrent}
 				<p class="field-note" role="status">
@@ -1333,7 +1536,7 @@
 						<span>+{numberFormat.format(result.flameProjection.flamesFromAds)} from ads</span>
 						{#if result.flameProjection.flamesUsedForSkips > 0}
 							<span>
-								{numberFormat.format(skipFlamesPerDay)}/day for skips · {numberFormat.format(result.flameProjection.flamesUsedForSkips)} total through the event
+								{numberFormat.format(skipFlamesPerDay)}/reset window for skips · {numberFormat.format(result.flameProjection.flamesUsedForSkips)} total through the event
 							</span>
 						{/if}
 						{#if result.flameProjection.fundedSkipFlames > 0}
@@ -1344,7 +1547,7 @@
 						{#if result.flameProjection.unfundedSkipFlames > 0}
 							<span>
 								{numberFormat.format(result.flameProjection.unfundedSkipFlames)} more flames needed
-								to fund the selected daily skips through the event.
+								to fund the selected skips across reset windows.
 							</span>
 						{/if}
 						<span>{numberFormat.format(result.flameProjection.totalAvailable)} flames left for Free Lives</span>
@@ -1386,8 +1589,9 @@
 			rounds down independently. Free Live CP uses the rank's base CP per flame and ignores both
 			bonuses. Challenge Live bundles use 200, 400, 800, or 1,600 CP. The selected bundle is preferred;
 			smaller bundles can be used to land on a checkpoint or goal. Event Pts and Event Badge rewards
-			scale at the same rate per 200 CP. Funded daily skips count Event Pts, Event Badges, and CP at the
-			configured Free Live yield per flame. Natural flames are counted at 9 a.m. local
+			scale at the same rate per 200 CP. At most one daily skip is available per 3 a.m. MYT reset window;
+			funded skips count Event Pts, Event Badges, and CP at the configured Free Live yield per flame.
+			Natural flames are counted at 9 a.m. local
 			time; ads reset on their schedule. Estimated live time assumes up to
 			{ESTIMATED_LIVE_DURATION_MINUTES} minutes for each planned Free Live or Challenge Live.
 		</p>
@@ -1557,7 +1761,7 @@
 									{plan.challengeSnapshotBonusPercent}% snapshot challenge · {plan.currentChallengePoints} CP
 									· preferred Challenge Live bundle: {plan.challengeLivesPerPlay}× rewards · {plan.currentFlames} flames
 									{#if plan.skipFlamesPerDay > 0}
-										· {plan.skipFlamesPerDay} flames/day for skips
+										· {plan.skipFlamesPerDay} flames/reset for skips
 									{/if}
 									· created {plan.createdAt.toLocaleString()}
 									{#if plan.updatedAt}

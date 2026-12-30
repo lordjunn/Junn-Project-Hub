@@ -418,22 +418,23 @@ function isValidSkipInput(skips: SkipInput): boolean {
 	);
 }
 
+function skipOpportunityDays(input: CalculatorInput): number[] {
+	if (input.daysRemaining <= 0) return [];
+	return [0, ...input.flames.adResetDays.filter((day) => day < input.daysRemaining)];
+}
+
 function fundedSkipFlames(input: CalculatorInput): number {
-	const duration = input.daysRemaining;
-	const stepCount = Math.max(1, Math.min(60, Math.ceil(duration)));
-	const skipDays = duration > 0 ? Math.ceil(duration) : 0;
 	const naturalGainDays =
 		input.flameGainDays ?? Array.from({ length: input.flameDays }, (_, index) => index + 1);
-	const timelineDays = [
-		...Array.from({ length: stepCount }, (_, index) => duration * ((index + 1) / stepCount)),
-		...naturalGainDays
-	]
+	const skipWindows = skipOpportunityDays(input);
+	const timelineDays = [...naturalGainDays, ...input.flames.adResetDays, ...skipWindows]
 		.sort((first, second) => first - second)
 		.filter((day, index, days) => index === 0 || day !== days[index - 1]);
 	let flameBalance = input.flames.current;
 	let completedFlameGains = 0;
 	let completedAdResets = 0;
-	let completedSkipDays = 0;
+	let completedSkipWindows = 0;
+	let skipUsedInWindow = false;
 	let fundedFlames = 0;
 
 	for (const elapsedDays of timelineDays) {
@@ -451,14 +452,23 @@ function fundedSkipFlames(input: CalculatorInput): number {
 			flameBalance += input.flames.adsPerDay * FLAMES_PER_AD;
 			completedAdResets += 1;
 		}
+		while (
+			completedSkipWindows < skipWindows.length &&
+			(skipWindows[completedSkipWindows] ?? Number.POSITIVE_INFINITY) <= elapsedDays
+		) {
+			completedSkipWindows += 1;
+			skipUsedInWindow = false;
+		}
 
-		const targetSkipDays = Math.min(skipDays, Math.ceil(elapsedDays));
-		while (completedSkipDays < targetSkipDays) {
-			completedSkipDays += 1;
-			if (flameBalance >= input.skips.flamesPerDay) {
-				flameBalance -= input.skips.flamesPerDay;
-				fundedFlames += input.skips.flamesPerDay;
-			}
+		if (
+			input.skips.flamesPerDay > 0 &&
+			completedSkipWindows > 0 &&
+			!skipUsedInWindow &&
+			flameBalance >= input.skips.flamesPerDay
+		) {
+			flameBalance -= input.skips.flamesPerDay;
+			fundedFlames += input.skips.flamesPerDay;
+			skipUsedInWindow = true;
 		}
 	}
 
@@ -524,7 +534,7 @@ function projectFlames(input: CalculatorInput): FlameProjection | null {
 	const naturalGainCount = input.flameGainDays?.length ?? input.flameDays;
 	const dailyFlameGains = naturalGainCount * flames.gainedPerDay;
 	const baseFlamesAvailable = flames.current + dailyFlameGains + flamesFromAds;
-	const skipDays = input.daysRemaining > 0 ? Math.ceil(input.daysRemaining) : 0;
+	const skipDays = skipOpportunityDays(input).length;
 	const dailySkipFlames = skipDays > 0 ? input.skips.flamesPerDay : 0;
 	const flamesUsedForSkips = dailySkipFlames * skipDays;
 	const fundedSkipFlamesValue = fundedSkipFlames(input);
@@ -853,19 +863,17 @@ function projectTimeline(
 	let completedAdResets = 0;
 	let completedRegularPlays = 0;
 	let completedChallengeRuns = 0;
-	let completedLives = 0;
+	let completedSkipWindows = 0;
 	let completedSkipDays = 0;
-	const skipDays = duration > 0 ? Math.ceil(duration) : 0;
-	const plannedSkipLives =
-		input.skips.flamesPerDay > 0
-			? fundedSkipFlames(input) / input.skips.flamesPerDay
-			: 0;
-	const plannedLives = regularPlays + challengeBundles.length + plannedSkipLives;
+	let skipUsedInWindow = false;
+	const skipWindows = skipOpportunityDays(input);
 	const naturalGainDays =
 		input.flameGainDays ?? Array.from({ length: input.flameDays }, (_, index) => index + 1);
 	const timelineDays = [
 		...Array.from({ length: stepCount }, (_, index) => duration * ((index + 1) / stepCount)),
-		...naturalGainDays
+		...naturalGainDays,
+		...input.flames.adResetDays,
+		...skipWindows
 	]
 		.sort((first, second) => first - second)
 		.filter((day, index, days) => index === 0 || day !== days[index - 1]);
@@ -920,24 +928,27 @@ function projectTimeline(
 			completedAdResets += 1;
 		}
 
-		const targetSkipDays = Math.min(skipDays, Math.ceil(elapsedDays));
-		while (completedSkipDays < targetSkipDays) {
+		while (
+			completedSkipWindows < skipWindows.length &&
+			(skipWindows[completedSkipWindows] ?? Number.POSITIVE_INFINITY) <= elapsedDays
+		) {
+			completedSkipWindows += 1;
+			skipUsedInWindow = false;
+		}
+		if (
+			input.skips.flamesPerDay > 0 &&
+			completedSkipWindows > 0 &&
+			!skipUsedInWindow &&
+			flameBalance >= input.skips.flamesPerDay
+		) {
+			flameBalance -= input.skips.flamesPerDay;
+			eventPoints += input.skips.flamesPerDay * (input.skips.eventPointsPerFlame ?? 0);
+			eventBadges += input.skips.flamesPerDay * (input.skips.eventBadgesPerFlame ?? 0);
+			challengePoints +=
+				input.skips.flamesPerDay * (input.skips.challengePointsPerFlame ?? 0);
 			completedSkipDays += 1;
-			if (input.skips.flamesPerDay > 0 && flameBalance >= input.skips.flamesPerDay) {
-				flameBalance -= input.skips.flamesPerDay;
-				eventPoints +=
-					input.skips.flamesPerDay * (input.skips.eventPointsPerFlame ?? 0);
-				eventBadges +=
-					input.skips.flamesPerDay * (input.skips.eventBadgesPerFlame ?? 0);
-				challengePoints +=
-					input.skips.flamesPerDay * (input.skips.challengePointsPerFlame ?? 0);
-				completedLives += 1;
-				addTimelinePoint(
-					(duration * completedLives) / (plannedLives + 1),
-					'daily-skip',
-					completedSkipDays
-				);
-			}
+			skipUsedInWindow = true;
+			addTimelinePoint(elapsedDays, 'daily-skip', completedSkipDays);
 		}
 
 		const targetRegularPlays = Math.floor(regularPlays * elapsedProgress);
@@ -945,17 +956,18 @@ function projectTimeline(
 			completedRegularPlays < targetRegularPlays &&
 			flameBalance >= input.flames.flamesPerPlay
 		) {
+			const futureSkipWindows = skipWindows.length - completedSkipWindows;
+			const currentSkipReserve =
+				completedSkipWindows > 0 && !skipUsedInWindow ? input.skips.flamesPerDay : 0;
+			const reservedSkipFlames =
+				(futureSkipWindows * input.skips.flamesPerDay) + currentSkipReserve;
+			if (flameBalance - input.flames.flamesPerPlay < reservedSkipFlames) break;
 			completedRegularPlays += 1;
 			flameBalance -= input.flames.flamesPerPlay;
 			challengePoints += challengePointsPerRegularPlay;
 			eventPoints += input.eventPoints.pointsPerPlay;
 			eventBadges += input.eventCurrency.pointsPerPlay;
-			completedLives += 1;
-			addTimelinePoint(
-				(duration * completedLives) / (plannedLives + 1),
-				'regular-live',
-				completedRegularPlays
-			);
+			addTimelinePoint(elapsedDays, 'regular-live', completedRegularPlays);
 		}
 
 		const targetChallengePlays = Math.floor(challengeBundles.length * elapsedProgress);
@@ -971,9 +983,8 @@ function projectTimeline(
 			challengePoints -= challengeCost;
 			eventPoints += input.eventPoints.pointsPerChallengeLive * bundleSize;
 			eventBadges += input.eventCurrency.pointsPerChallengeLive * bundleSize;
-			completedLives += 1;
 			addTimelinePoint(
-				(duration * completedLives) / (plannedLives + 1),
+				elapsedDays,
 				'challenge-live',
 				completedChallengeRuns,
 				bundleSize,

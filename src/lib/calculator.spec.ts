@@ -53,7 +53,7 @@ describe('daily skip flame reservation', () => {
 		expect(calculateEventPlan(input)).toMatchObject({ ok: false });
 	});
 
-	it('reserves the daily skip amount for each remaining event day', () => {
+	it('reserves one skip amount for the current reset window', () => {
 		const input = sampleInput();
 		input.daysRemaining = 1;
 		input.flameDays = 0;
@@ -137,6 +137,32 @@ describe('daily skip flame reservation', () => {
 		expect(result.timeline.find((point) => point.action === 'daily-skip')?.challengePoints).toBe(50);
 	});
 
+	it('allows one daily skip before each 3 a.m. reset', () => {
+		const input = sampleInput();
+		input.daysRemaining = 0.5;
+		input.flameDays = 0;
+		input.flames = {
+			current: 30,
+			gainedPerDay: 0,
+			adsPerDay: 0,
+			flamesPerPlay: 1,
+			adResetDays: [0.1]
+		};
+		input.skips.flamesPerDay = 10;
+
+		const result = calculateEventPlan(input);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.flameProjection.flamesUsedForSkips).toBe(20);
+		expect(result.flameProjection.fundedSkipFlames).toBe(20);
+		expect(
+			result.timeline
+				.filter((point) => point.action === 'daily-skip')
+				.map(({ timeDays }) => timeDays)
+		).toEqual([0, 0.1]);
+	});
+
 	it('counts skip CP while reserving flames away from regular lives', () => {
 		const input = sampleInput();
 		input.daysRemaining = 4;
@@ -147,7 +173,7 @@ describe('daily skip flame reservation', () => {
 			gainedPerDay: 30,
 			adsPerDay: 0,
 			flamesPerPlay: 3,
-			adResetDays: []
+			adResetDays: [0.5, 1.5, 2.5, 3.5]
 		};
 		input.skips.flamesPerDay = 10;
 
@@ -157,9 +183,10 @@ describe('daily skip flame reservation', () => {
 		if (!result.ok) return;
 		expect(result.flameProjection).toMatchObject({
 			baseFlamesAvailable: 120,
-			flamesUsedForSkips: 40,
-			totalAvailable: 80,
-			regularPlayCapacity: 26,
+			flamesUsedForSkips: 50,
+			fundedSkipFlames: 40,
+			totalAvailable: 70,
+			regularPlayCapacity: 23,
 			regularPlaysAvailableToday: 6
 		});
 		expect(result.flameProjection.challengePointsPerDay).toBe(500);
