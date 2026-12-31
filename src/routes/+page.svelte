@@ -17,6 +17,7 @@
 		SCORE_RANKS
 	} from '#lib/calculator.ts';
 	import type { BadgeReward, CalculationResult, ScoreRank, TimeMode } from '#lib/calculator.ts';
+	import { hasDuplicateCharacterRewardNames } from '#lib/reward-validation.ts';
 	import ProgressTimeline from '#lib/ProgressTimeline.svelte';
 	import type { PageServerData } from './$types';
 
@@ -322,6 +323,24 @@
 		if (input) input.dataset.replaceOnFirstDigit = 'false';
 	}
 
+	function adjustNumberInputOnWheel(event: WheelEvent): void {
+		if (event.ctrlKey || event.deltaY === 0) return;
+		const input = getNumericInput(event.target);
+		if (!input || document.activeElement !== input) return;
+
+		const previousValue = input.value;
+		try {
+			if (event.deltaY < 0) input.stepUp();
+			else input.stepDown();
+		} catch {
+			return;
+		}
+		if (input.value === previousValue) return;
+
+		event.preventDefault();
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+	}
+
 	function toggleChartExpansion(track: 'eventPoints' | 'eventBadges'): void {
 		expandedChart = expandedChart === track ? null : track;
 	}
@@ -331,12 +350,14 @@
 		node.addEventListener('keydown', replaceOnFirstNumericKey);
 		node.addEventListener('beforeinput', replaceOnFirstNumericInput);
 		node.addEventListener('input', finishNumericInput);
+		node.addEventListener('wheel', adjustNumberInputOnWheel, { passive: false });
 
 		return () => {
 			node.removeEventListener('focusin', markNumberInputForReplacement);
 			node.removeEventListener('keydown', replaceOnFirstNumericKey);
 			node.removeEventListener('beforeinput', replaceOnFirstNumericInput);
 			node.removeEventListener('input', finishNumericInput);
+			node.removeEventListener('wheel', adjustNumberInputOnWheel);
 		};
 	}
 
@@ -875,6 +896,13 @@
 	): { ok: true; rewards: BadgeReward[]; target: number } | { ok: false; error: string } {
 		if (drafts.length > 20) {
 			return { ok: false, error: 'Choose no more than 20 reward types.' };
+		}
+
+		if (hasDuplicateCharacterRewardNames(drafts.map(({ name }) => name))) {
+			return {
+				ok: false,
+				error: 'Only one Character reward can be selected. Remove the duplicate Character or max-out reward.'
+			};
 		}
 
 		const rewards: BadgeReward[] = [];

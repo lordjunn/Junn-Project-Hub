@@ -338,12 +338,23 @@
 		clearLockedPoint();
 	}
 
-	function moveZoomWindow(event: Event): void {
+	function moveZoomStart(event: Event): void {
 		if (!(event.currentTarget instanceof HTMLInputElement)) return;
-		const center = Number(event.currentTarget.value) / 1000;
-		const span = zoomEndFraction - zoomStartFraction;
-		zoomStartFraction = Math.max(0, Math.min(1 - span, center - span / 2));
-		zoomEndFraction = zoomStartFraction + span;
+		const requestedStart = Number(event.currentTarget.value) / 1000;
+		zoomStartFraction = Math.max(
+			0,
+			Math.min(requestedStart, zoomEndFraction - minimumZoomFraction)
+		);
+		clearLockedPoint();
+	}
+
+	function moveZoomEnd(event: Event): void {
+		if (!(event.currentTarget instanceof HTMLInputElement)) return;
+		const requestedEnd = Number(event.currentTarget.value) / 1000;
+		zoomEndFraction = Math.min(
+			1,
+			Math.max(requestedEnd, zoomStartFraction + minimumZoomFraction)
+		);
 		clearLockedPoint();
 	}
 
@@ -460,6 +471,7 @@
 		</div>
 	{/if}
 
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		class="chart-keyboard-focus"
 		role="application"
@@ -552,7 +564,7 @@
 		<div class="zoom-range-control">
 			<div class="zoom-range-caption">
 				<span>Visible time window</span>
-				<span>Zoom in, then drag the knob to pan the purple range</span>
+				<span>Drag the upper handle for start and lower handle for end</span>
 			</div>
 			<div
 				class="zoom-range-track"
@@ -560,16 +572,26 @@
 			>
 				<div class="zoom-range-selected"></div>
 				<input
-					class="zoom-range-handle"
+					class="zoom-range-handle zoom-range-start"
 					type="range"
 					min="0"
+					max={Math.floor((zoomEndFraction - minimumZoomFraction) * 1000)}
+					step="1"
+					value={Math.round(zoomStartFraction * 1000)}
+					aria-label="Visible time range start"
+					aria-valuetext={zoomTimeFormat.format(new Date(startTimestamp + visibleStartDays * 86400000))}
+					oninput={moveZoomStart}
+				/>
+				<input
+					class="zoom-range-handle zoom-range-end"
+					type="range"
+					min={Math.ceil((zoomStartFraction + minimumZoomFraction) * 1000)}
 					max="1000"
 					step="1"
-					value={Math.round(((zoomStartFraction + zoomEndFraction) / 2) * 1000)}
-					aria-label="Pan visible time window"
-					aria-valuetext={`Visible window from ${zoomTimeFormat.format(new Date(startTimestamp + visibleStartDays * 86400000))} to ${zoomTimeFormat.format(new Date(startTimestamp + visibleEndDays * 86400000))}`}
-					disabled={!isZoomed}
-					oninput={moveZoomWindow}
+					value={Math.round(zoomEndFraction * 1000)}
+					aria-label="Visible time range end"
+					aria-valuetext={zoomTimeFormat.format(new Date(startTimestamp + visibleEndDays * 86400000))}
+					oninput={moveZoomEnd}
 				/>
 			</div>
 			<div class="zoom-range-endpoints"><span>Now</span><span>Event ends</span></div>
@@ -719,9 +741,18 @@
 		pointer-events: none;
 	}
 
-	.zoom-range-handle:disabled {
-		cursor: not-allowed;
-		opacity: 0.55;
+	.zoom-range-start {
+		top: -5px;
+		z-index: 2;
+	}
+
+	.zoom-range-end {
+		top: 5px;
+		z-index: 1;
+	}
+
+	.zoom-range-handle:focus-visible {
+		z-index: 3;
 	}
 
 	.zoom-range-handle::-webkit-slider-runnable-track {
