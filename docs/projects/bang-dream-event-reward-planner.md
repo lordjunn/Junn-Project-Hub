@@ -8,7 +8,7 @@ This is an independent fan project and is not affiliated with or endorsed by Ban
 
 - [通常演出預測計算器](https://jason122122.github.io/event-calculator/) by 巧克力 — a reference for BanG Dream! live reward calculations.
 - [Haneoka.org Live Rewards](https://haneoka.org/intl/en/live-rewards/) — a reference for live reward data.
-- [Haneoka.org event pages](https://haneoka.org/intl/en/events/10/) — event end dates are read from the listed event details. On each page load, the planner checks from event 9 forward, skips ended events, and uses the first event whose end time is still ahead. If the next event page is not published, the latest ended event is shown and the user can enter a deadline manually. Haneoka's displayed event times are interpreted as UTC and converted to the visitor's local time.
+- [Haneoka.org event pages](https://haneoka.org/intl/en/events/) — event end dates come from the site's [public event list](https://haneoka.org/api/v1/servers/intl/events) for the Global server. Each page load makes one request to that list, however many events there are, and uses the first event whose end time is still ahead. If the next event is not published, the latest ended event is shown and the user can enter a deadline manually. If the list cannot be reached or the current event's dates cannot be read, no deadline is filled in and the user is asked to set one. Event times are converted to the visitor's local time.
 
 These are references, not dependencies; this planner is independently implemented. Please check the linked sources for their current data and any updates.
 
