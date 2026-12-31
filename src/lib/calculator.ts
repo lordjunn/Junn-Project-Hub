@@ -925,8 +925,11 @@ function projectTimeline(
 		});
 	};
 
-	for (const elapsedDays of timelineDays) {
-		const elapsedProgress = duration > 0 ? elapsedDays / duration : 1;
+	for (let dayIndex = 0; dayIndex < timelineDays.length; dayIndex += 1) {
+		const elapsedDays = timelineDays[dayIndex] ?? duration;
+		const nextElapsedDays = timelineDays[dayIndex + 1] ?? duration;
+		const intervalDays = Math.max(0, nextElapsedDays - elapsedDays);
+		const nextElapsedProgress = duration > 0 ? nextElapsedDays / duration : 1;
 		while (
 			completedFlameGains < naturalGainDays.length &&
 			(naturalGainDays[completedFlameGains] ?? Number.POSITIVE_INFINITY) <= elapsedDays
@@ -965,7 +968,16 @@ function projectTimeline(
 			addTimelinePoint(elapsedDays, 'daily-skip', completedSkipDays);
 		}
 
-		const targetRegularPlays = Math.floor(regularPlays * elapsedProgress);
+		const targetRegularPlays = Math.floor(regularPlays * nextElapsedProgress);
+		const targetChallengePlays = Math.floor(challengeBundles.length * nextElapsedProgress);
+		const intervalActionCount =
+			Math.max(0, targetRegularPlays - completedRegularPlays) +
+			Math.max(0, targetChallengePlays - completedChallengeRuns);
+		let scheduledActionCount = 0;
+		const nextActionTime = () => {
+			scheduledActionCount += 1;
+			return elapsedDays + (intervalDays * scheduledActionCount) / (intervalActionCount + 1);
+		};
 		while (
 			completedRegularPlays < targetRegularPlays &&
 			flameBalance >= input.flames.flamesPerPlay
@@ -981,10 +993,9 @@ function projectTimeline(
 			challengePoints += challengePointsPerRegularPlay;
 			eventPoints += input.eventPoints.pointsPerPlay;
 			eventBadges += input.eventCurrency.pointsPerPlay;
-			addTimelinePoint(elapsedDays, 'regular-live', completedRegularPlays);
+			addTimelinePoint(nextActionTime(), 'regular-live', completedRegularPlays);
 		}
 
-		const targetChallengePlays = Math.floor(challengeBundles.length * elapsedProgress);
 		const checkpointReached =
 			checkpointStrategy.action !== 'wait' ||
 			eventPoints >= (checkpointStrategy.target ?? Number.POSITIVE_INFINITY);
@@ -998,7 +1009,7 @@ function projectTimeline(
 			eventPoints += input.eventPoints.pointsPerChallengeLive * bundleSize;
 			eventBadges += input.eventCurrency.pointsPerChallengeLive * bundleSize;
 			addTimelinePoint(
-				elapsedDays,
+				nextActionTime(),
 				'challenge-live',
 				completedChallengeRuns,
 				bundleSize,

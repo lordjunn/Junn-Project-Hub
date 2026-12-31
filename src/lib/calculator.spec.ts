@@ -414,6 +414,36 @@ describe('calculateEventPlan', () => {
 		]);
 	});
 
+	it('spreads Free Lives across available timeline intervals', () => {
+		const input = sampleInput();
+		input.daysRemaining = 2;
+		input.flameDays = 0;
+		input.eventCurrency.current = 0;
+		input.eventCurrency.target = 100000;
+		input.eventCurrency.pointsPerPlay = 10000;
+		input.eventCurrency.pointsPerChallengeLive = 100000;
+		input.eventCurrency.checkpoints = [];
+		input.eventPoints.current = 0;
+		input.eventPoints.target = 100000;
+		input.eventPoints.pointsPerPlay = 10000;
+		input.eventPoints.pointsPerChallengeLive = 100000;
+		input.eventPoints.checkpoints = [];
+		input.challenge.currentPoints = 0;
+		input.challengePointsPerRegularPlay = 0;
+		input.flames = { current: 10, gainedPerDay: 0, adsPerDay: 0, flamesPerPlay: 1, adResetDays: [] };
+
+		const result = calculateEventPlan(input);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		const liveTimes = result.timeline
+			.filter(({ action }) => action === 'regular-live')
+			.map(({ timeDays }) => timeDays);
+		expect(liveTimes).toHaveLength(10);
+		expect(new Set(liveTimes).size).toBe(10);
+		expect(liveTimes.every((timeDays) => timeDays > 0 && timeDays < input.daysRemaining)).toBe(true);
+	});
+
 	it('uses the preferred bundle when it exactly reaches the goals', () => {
 		const input = sampleInput();
 		input.challenge.livesPerPlay = 8;

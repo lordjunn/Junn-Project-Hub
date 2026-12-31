@@ -341,27 +341,141 @@
 	}
 
 	function addEmptyReward(): void {
+		closeShopDropdown();
 		if (rewardDrafts.length < 20) {
 			rewardDrafts.push({ name: '', badgesPerItem: undefined, quantity: undefined });
 		}
 	}
 
+	function closeShopDropdown(): void {
+		openShopDropdownIndex = null;
+		activeShopOptionIndex = 0;
+	}
+
+	function openRewardShopDropdown(index: number): void {
+		openShopDropdownIndex = index;
+		activeShopOptionIndex = nextEnabledShopOption(0, 1);
+	}
+
+	function shopItemForName(name: string): EventShopStockItem | undefined {
+		return eventShopStockItems.find((item) => item.name === name);
+	}
+
+	function selectedShopExchanges(itemName: string): number {
+		return rewardDrafts.reduce(
+			(total, reward) => (reward.name === itemName ? total + (reward.quantity ?? 0) : total),
+			0
+		);
+	}
+
+	function availableShopExchanges(item: EventShopStockItem, excludingIndex: number): number | null {
+		if (item.maxExchanges === null) return null;
+		const alreadySelected = rewardDrafts.reduce(
+			(total, reward, index) =>
+				index !== excludingIndex && reward.name === item.name
+					? total + (reward.quantity ?? 0)
+					: total,
+			0
+		);
+		return Math.max(0, item.maxExchanges - alreadySelected);
+	}
+
+	function maxExchangesForReward(index: number): number | undefined {
+		const reward = rewardDrafts[index];
+		if (!reward) return undefined;
+		const item = shopItemForName(reward.name);
+		if (!item || item.maxExchanges === null) return undefined;
+		return availableShopExchanges(item, index);
+	}
+
+	function nextEnabledShopOption(startIndex: number, direction: -1 | 1): number {
+		if (filteredShopItems.length === 0) return -1;
+		for (let offset = 0; offset < filteredShopItems.length; offset += 1) {
+			const index =
+				(startIndex + direction * offset + filteredShopItems.length) % filteredShopItems.length;
+			const item = filteredShopItems[index];
+			if (item && availableShopExchanges(item, openShopDropdownIndex ?? -1) !== 0) return index;
+		}
+		return -1;
+	}
+
 	function updateRewardName(index: number, event: Event): void {
 		const input = event.currentTarget;
 		if (!(input instanceof HTMLInputElement)) return;
-		const selection = input.value;
-		const stockItem = eventShopStockItems.find((item) => item.selection === selection);
 		const updatedRewards = [...rewardDrafts];
-		const reward = { ...updatedRewards[index], presetId: undefined };
-		if (stockItem) {
-			reward.name = stockItem.name;
-			reward.badgesPerItem = stockItem.badgesPerExchange;
-			reward.quantity = stockItem.maxExchanges ?? 1;
-		} else {
-			reward.name = selection;
-		}
-		updatedRewards[index] = reward;
+		const currentReward = updatedRewards[index];
+		if (!currentReward) return;
+		updatedRewards[index] = { ...currentReward, name: input.value, presetId: undefined };
 		rewardDrafts = updatedRewards;
+		openShopDropdownIndex = index;
+		activeShopOptionIndex = nextEnabledShopOption(0, 1);
+	}
+
+	function selectShopItem(index: number, item: EventShopStockItem): void {
+		const available = availableShopExchanges(item, index);
+		if (available === 0) return;
+		const updatedRewards = [...rewardDrafts];
+		const currentReward = updatedRewards[index];
+		if (!currentReward) return;
+		updatedRewards[index] = {
+			...currentReward,
+			name: item.name,
+			badgesPerItem: item.badgesPerExchange,
+			quantity: available ?? 1,
+			presetId: undefined
+		};
+		rewardDrafts = updatedRewards;
+		closeShopDropdown();
+	}
+
+	function updateRewardQuantity(index: number, event: Event): void {
+		const input = event.currentTarget;
+		if (!(input instanceof HTMLInputElement)) return;
+		const currentReward = rewardDrafts[index];
+		if (!currentReward) return;
+		let quantity = input.value === '' ? undefined : Number(input.value);
+		const maximum = maxExchangesForReward(index);
+		if (quantity !== undefined && Number.isFinite(quantity) && maximum !== undefined && quantity > maximum) {
+			quantity = maximum;
+			input.value = String(maximum);
+		}
+		const updatedRewards = [...rewardDrafts];
+		updatedRewards[index] = { ...currentReward, quantity };
+		rewardDrafts = updatedRewards;
+	}
+
+	function handleRewardNameKeydown(index: number, event: KeyboardEvent): void {
+		if (event.key === 'Escape' && openShopDropdownIndex === index) {
+			event.preventDefault();
+			closeShopDropdown();
+			return;
+		}
+		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+			event.preventDefault();
+			if (openShopDropdownIndex !== index) {
+				openRewardShopDropdown(index);
+				return;
+			}
+			const direction = event.key === 'ArrowDown' ? 1 : -1;
+			const startIndex =
+				activeShopOptionIndex < 0
+					? direction === 1 ? 0 : filteredShopItems.length - 1
+					: activeShopOptionIndex + direction;
+			activeShopOptionIndex = nextEnabledShopOption(startIndex, direction);
+			return;
+		}
+		if (event.key === 'Enter' && openShopDropdownIndex === index) {
+			const item = filteredShopItems[activeShopOptionIndex];
+			if (item && availableShopExchanges(item, index) !== 0) {
+				event.preventDefault();
+				selectShopItem(index, item);
+			}
+		}
+	}
+
+	function removeReward(index: number): void {
+		closeShopDropdown();
+		rewardDrafts = rewardDrafts.filter((_, row) => row !== index);
 	}
 
 	function presetIdForReward(reward: Pick<RewardDraft, 'name' | 'badgesPerItem' | 'quantity'>) {
@@ -383,6 +497,7 @@
 	}
 
 	function addQuickReward(preset: QuickRewardPreset): void {
+		closeShopDropdown();
 		if (rewardDrafts.some(({ presetId }) => presetId === preset.id)) {
 			const remainingRewards = rewardDrafts.filter(({ presetId }) => presetId !== preset.id);
 			rewardDrafts =
@@ -426,6 +541,7 @@
 	}
 
 	function removeAllRewards(): void {
+		closeShopDropdown();
 		rewardDrafts = [{ name: '', badgesPerItem: undefined, quantity: undefined }];
 	}
 
@@ -509,6 +625,19 @@
 	let skipFlamesPerDay = $state<number>(DEFAULT_SETTINGS.skipFlamesPerDay);
 	let currentBadges = $state(DEFAULT_SETTINGS.currentBadges);
 	let rewardDrafts = $state<RewardDraft[]>([{ ...DEFAULT_SETTINGS.defaultBadgeReward }]);
+	let openShopDropdownIndex = $state<number | null>(null);
+	let activeShopOptionIndex = $state(0);
+	let filteredShopItems = $derived.by(() => {
+		if (openShopDropdownIndex === null) return [];
+		const query = rewardDrafts[openShopDropdownIndex]?.name.trim().toLocaleLowerCase() ?? '';
+		return query.length === 0
+			? eventShopStockItems
+			: eventShopStockItems.filter(
+					(item) =>
+						item.name.toLocaleLowerCase().includes(query) ||
+						item.selection.toLocaleLowerCase().includes(query)
+				);
+	});
 	let hasRewardInput = $derived(
 		rewardDrafts.some(
 			({ name, badgesPerItem, quantity }) =>
@@ -743,6 +872,7 @@
 		}
 
 		const rewards: BadgeReward[] = [];
+		const exchangesByStockItem = new Map<string, number>();
 		let target = 0;
 		for (const draft of drafts) {
 			const name = draft.name.trim();
@@ -762,6 +892,19 @@
 					ok: false,
 					error: 'Complete each reward with a name, Event Badge cost, and positive quantity.'
 				};
+			}
+
+			const stockItem = shopItemForName(name);
+			if (stockItem?.maxExchanges !== null && stockItem) {
+				const totalExchanges =
+					(exchangesByStockItem.get(stockItem.name) ?? 0) + (draft.quantity ?? 0);
+				if (totalExchanges > stockItem.maxExchanges) {
+					return {
+						ok: false,
+						error: `${stockItem.name} is limited to ${stockItem.maxExchanges} exchange${stockItem.maxExchanges === 1 ? '' : 's'} in the Event Shop.`
+					};
+				}
+				exchangesByStockItem.set(stockItem.name, totalExchanges);
 			}
 
 			const rewardTotal = (draft.badgesPerItem ?? 0) * (draft.quantity ?? 0);
@@ -1135,42 +1278,96 @@
 			<p class="field-note">
 				Quick-added rewards remain editable. Click a selected preset to remove it; character and
 				max-out presets replace one another. Wipe shop replaces all rewards; manually adding a row
-				keeps it, while choosing another quick preset replaces it. Shop names, costs, and stock caps are based on the
+				keeps it, while choosing another quick preset replaces it. Limited shop stock is enforced
+				across duplicate rows. Shop details are based on the
 				<a href="https://haneoka.org/en/guides/event-shop/#stock" target="_blank" rel="noreferrer">Haneoka Event Shop guide</a>.
 			</p>
-			<datalist id="event-shop-stock-items">
-				{#each eventShopStockItems as item}
-					<option value={item.selection}></option>
-				{/each}
-			</datalist>
 
 			<div class="reward-list">
 				{#each rewardDrafts as reward, index}
 					<div class="reward-row">
-						<label>
-							<span>Reward name</span>
+						<div class="reward-name-field">
+							<label for={`reward-name-${index}`}>Reward name</label>
 							<input
+								id={`reward-name-${index}`}
 								type="text"
 								maxlength="80"
-								list="event-shop-stock-items"
+								autocomplete="off"
+								role="combobox"
+								aria-autocomplete="list"
+								aria-expanded={openShopDropdownIndex === index}
+								aria-controls={`shop-options-${index}`}
+								aria-activedescendant={
+									openShopDropdownIndex === index && filteredShopItems[activeShopOptionIndex]
+										? `shop-option-${index}-${activeShopOptionIndex}`
+										: undefined
+								}
 								value={reward.name}
+								onfocus={() => openRewardShopDropdown(index)}
+								onblur={() => {
+									if (openShopDropdownIndex === index) closeShopDropdown();
+								}}
 								oninput={(event) => updateRewardName(index, event)}
+								onkeydown={(event) => handleRewardNameKeydown(index, event)}
 							/>
-						</label>
+							{#if openShopDropdownIndex === index}
+								<div
+									class="shop-item-dropdown"
+									id={`shop-options-${index}`}
+									role="listbox"
+									aria-label="Event Shop items"
+								>
+									{#each filteredShopItems as item, optionIndex}
+										{@const available = availableShopExchanges(item, index)}
+										{@const selected = selectedShopExchanges(item.name)}
+										<button
+											id={`shop-option-${index}-${optionIndex}`}
+											class:shop-item-active={activeShopOptionIndex === optionIndex}
+											class="shop-item-option"
+											type="button"
+											role="option"
+											aria-selected={reward.name === item.name}
+											tabindex="-1"
+											disabled={available === 0}
+											onpointerdown={(event) => event.preventDefault()}
+											onpointermove={() => (activeShopOptionIndex = optionIndex)}
+											onclick={() => selectShopItem(index, item)}
+										>
+											<span class="shop-item-name">{item.name}</span>
+											<span class="shop-item-details">
+												{numberFormat.format(item.badgesPerExchange)} badges / exchange
+													· {available === null
+													? 'Unlimited stock'
+													: `${numberFormat.format(selected)} / ${item.maxExchanges} selected · up to ${numberFormat.format(available)} in this row`}
+											</span>
+										</button>
+									{:else}
+										<p class="shop-item-empty">No matching shop items.</p>
+									{/each}
+								</div>
+							{/if}
+						</div>
 						<label>
 							<span>Event Badges per item</span>
 							<input type="number" min="1" step="1" bind:value={reward.badgesPerItem} />
 						</label>
 						<label>
 							<span>Quantity</span>
-							<input type="number" min="1" step="1" bind:value={reward.quantity} />
+							<input
+								type="number"
+								min="1"
+								max={maxExchangesForReward(index)}
+								step="1"
+								value={reward.quantity ?? ''}
+								oninput={(event) => updateRewardQuantity(index, event)}
+							/>
 						</label>
 						<button
 							class="remove-row"
 							type="button"
 							aria-label={`Remove reward ${index + 1}`}
 							disabled={rewardDrafts.length === 1}
-							onclick={() => (rewardDrafts = rewardDrafts.filter((_, row) => row !== index))}
+							onclick={() => removeReward(index)}
 						>
 							Remove
 						</button>
@@ -2058,6 +2255,84 @@
 		gap: 12px;
 	}
 
+	.reward-row:focus-within {
+		position: relative;
+		z-index: 2;
+	}
+
+	.reward-name-field {
+		position: relative;
+		min-width: 0;
+	}
+
+	.shop-item-dropdown {
+		position: absolute;
+		top: calc(100% + 5px);
+		left: 0;
+		z-index: 20;
+		width: 100%;
+		max-height: 260px;
+		padding: 6px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		border: 1px solid #d8d0df;
+		border-radius: 10px;
+		background: #fff;
+		box-shadow: 0 12px 28px rgb(34 22 48 / 18%);
+	}
+
+	.shop-item-option {
+		display: grid;
+		width: 100%;
+		gap: 4px;
+		padding: 10px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: #211f26;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.shop-item-option.shop-item-active,
+	.shop-item-option[aria-selected='true'],
+	.shop-item-option:hover:not(:disabled) {
+		background: #f0e9fa;
+		color: #40236b;
+	}
+
+	.shop-item-option:disabled {
+		color: #99939f;
+		cursor: not-allowed;
+	}
+
+	.shop-item-name {
+		font-size: 0.88rem;
+		font-weight: 700;
+	}
+
+	.shop-item-details,
+	.shop-item-empty {
+		color: #6b6571;
+		font-size: 0.76rem;
+		font-weight: 450;
+	}
+
+	.shop-item-empty {
+		margin: 8px 10px;
+	}
+
+	.shop-item-dropdown::-webkit-scrollbar {
+		width: 8px;
+	}
+
+	.shop-item-dropdown::-webkit-scrollbar-thumb {
+		border: 2px solid #fff;
+		border-radius: 8px;
+		background: #c8bdd6;
+	}
+
 	.single-field {
 		max-width: 360px;
 		margin-top: 18px;
@@ -2504,7 +2779,7 @@
 			grid-template-columns: 1fr 1fr;
 		}
 
-		.reward-row label:first-child {
+		.reward-row .reward-name-field {
 			grid-column: 1 / -1;
 		}
 
