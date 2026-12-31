@@ -380,12 +380,18 @@
 		return Math.max(0, item.maxExchanges - alreadySelected);
 	}
 
+	function shopItemStockLabel(item: EventShopStockItem, excludingIndex: number): string {
+		const available = availableShopExchanges(item, excludingIndex);
+		if (available === null) return 'Unlimited stock';
+		return `${numberFormat.format(selectedShopExchanges(item.name))} / ${item.maxExchanges} selected · up to ${numberFormat.format(available)} in this row`;
+	}
+
 	function maxExchangesForReward(index: number): number | undefined {
 		const reward = rewardDrafts[index];
 		if (!reward) return undefined;
 		const item = shopItemForName(reward.name);
 		if (!item || item.maxExchanges === null) return undefined;
-		return availableShopExchanges(item, index);
+		return availableShopExchanges(item, index) ?? undefined;
 	}
 
 	function nextEnabledShopOption(startIndex: number, direction: -1 | 1): number {
@@ -1318,27 +1324,21 @@
 									aria-label="Event Shop items"
 								>
 									{#each filteredShopItems as item, optionIndex}
-										{@const available = availableShopExchanges(item, index)}
-										{@const selected = selectedShopExchanges(item.name)}
 										<button
 											id={`shop-option-${index}-${optionIndex}`}
-											class:shop-item-active={activeShopOptionIndex === optionIndex}
-											class="shop-item-option"
+											class={{ 'shop-item-option': true, 'shop-item-active': activeShopOptionIndex === optionIndex }}
 											type="button"
 											role="option"
 											aria-selected={reward.name === item.name}
 											tabindex="-1"
-											disabled={available === 0}
+											disabled={availableShopExchanges(item, index) === 0}
 											onpointerdown={(event) => event.preventDefault()}
 											onpointermove={() => (activeShopOptionIndex = optionIndex)}
 											onclick={() => selectShopItem(index, item)}
 										>
 											<span class="shop-item-name">{item.name}</span>
 											<span class="shop-item-details">
-												{numberFormat.format(item.badgesPerExchange)} badges / exchange
-													· {available === null
-													? 'Unlimited stock'
-													: `${numberFormat.format(selected)} / ${item.maxExchanges} selected · up to ${numberFormat.format(available)} in this row`}
+												{numberFormat.format(item.badgesPerExchange)} badges / exchange · {shopItemStockLabel(item, index)}
 											</span>
 										</button>
 									{:else}
@@ -1537,8 +1537,7 @@
 			<div class="chart-view-controls" role="group" aria-label="Chart view">
 				<span>Chart view</span>
 				<button
-					class="add-row"
-					class:quick-add-selected={chartView === 'separate'}
+					class={{ 'add-row': true, 'quick-add-selected': chartView === 'separate' }}
 					type="button"
 					aria-pressed={chartView === 'separate'}
 					onclick={() => (chartView = 'separate')}
@@ -1546,8 +1545,7 @@
 					Separate
 				</button>
 				<button
-					class="add-row"
-					class:quick-add-selected={chartView === 'together'}
+					class={{ 'add-row': true, 'quick-add-selected': chartView === 'together' }}
 					type="button"
 					aria-pressed={chartView === 'together'}
 					onclick={() => (chartView = 'together')}
@@ -2161,17 +2159,6 @@
 		gap: 18px;
 	}
 
-	.skip-subsection {
-		margin-top: 20px;
-		padding-top: 18px;
-		border-top: 1px solid #eeeaf1;
-	}
-
-	.skip-subsection .fields {
-		grid-template-columns: minmax(0, 1fr);
-		max-width: 320px;
-	}
-
 	label {
 		display: grid;
 		min-width: 0;
@@ -2768,10 +2755,6 @@
 
 		.fields,
 		.result-grid {
-			grid-template-columns: 1fr;
-		}
-
-		.skip-subsection .fields {
 			grid-template-columns: 1fr;
 		}
 

@@ -460,15 +460,20 @@
 		</div>
 	{/if}
 
-	<svg
-		class="chart"
-		viewBox="0 0 680 310"
-		role="img"
+	<div
+		class="chart-keyboard-focus"
+		role="application"
 		aria-label={`${label}${togetherMode ? ' comparison' : showChallengePoints ? ' and challenge points' : ''} projected over ${numberFormat.format(durationDays)} days. Use arrow keys to inspect points, Home and End to jump, Enter to pin, and Escape to clear.`}
 		tabindex="0"
 		onkeydown={handleChartKeydown}
-		{@attach attachChartHover}
 	>
+		<svg
+			class="chart"
+			viewBox="0 0 680 310"
+			role="img"
+			aria-label={`${label}${togetherMode ? ' comparison' : showChallengePoints ? ' and challenge points' : ''} projected over ${numberFormat.format(durationDays)} days.`}
+			{@attach attachChartHover}
+		>
 		{#each [0, 0.5, 1] as fraction}
 			<line
 				class="grid-line"
@@ -540,7 +545,8 @@
 				Challenge points
 			</text>
 		{/if}
-	</svg>
+		</svg>
+	</div>
 
 	{#if expanded}
 		<div class="zoom-range-control">
@@ -826,7 +832,7 @@
 		cursor: crosshair;
 	}
 
-	.chart:focus-visible {
+	.chart-keyboard-focus:focus-visible {
 		outline: 2px solid #6944a1;
 		outline-offset: 3px;
 	}
