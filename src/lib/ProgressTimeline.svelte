@@ -62,27 +62,15 @@
 		hour: 'numeric',
 		minute: '2-digit'
 	});
-	const minimumZoomDays = 1 / 24;
-	let zoomLevel = $state(0);
-	let zoomCenterFraction = $state(0.5);
+	const minimumZoomDays = 1 / 4;
+	let zoomStartFraction = $state(0);
+	let zoomEndFraction = $state(1);
 	let zoomDomainDays = $derived(Math.max(durationDays, 0.0001));
-	let maxZoomLevel = $derived(
-		Math.max(0, Math.ceil(Math.log2(zoomDomainDays / minimumZoomDays)))
-	);
-	let currentZoomLevel = $derived(Math.min(zoomLevel, maxZoomLevel));
-	let visibleDurationDays = $derived(
-		Math.min(zoomDomainDays, Math.max(minimumZoomDays, zoomDomainDays / 2 ** currentZoomLevel))
-	);
-	let visibleStartDays = $derived(
-		Math.max(
-			0,
-			Math.min(
-				zoomDomainDays - visibleDurationDays,
-				zoomCenterFraction * zoomDomainDays - visibleDurationDays / 2
-			)
-		)
-	);
-	let visibleEndDays = $derived(visibleStartDays + visibleDurationDays);
+	let minimumZoomFraction = $derived(Math.min(1, minimumZoomDays / zoomDomainDays));
+	let isZoomed = $derived(zoomStartFraction > 0 || zoomEndFraction < 1);
+	let visibleStartDays = $derived(zoomStartFraction * zoomDomainDays);
+	let visibleEndDays = $derived(zoomEndFraction * zoomDomainDays);
+	let visibleDurationDays = $derived(Math.max(visibleEndDays - visibleStartDays, 0.0001));
 	let visiblePoints = $derived(
 		points.filter((point) => point.timeDays >= visibleStartDays && point.timeDays <= visibleEndDays)
 	);
@@ -181,25 +169,25 @@
 	});
 	let xTicks = $derived.by(() => {
 		const midpoint = (visibleStartDays + visibleEndDays) / 2;
-		const isZoomed = currentZoomLevel > 0;
+		const zoomed = isZoomed;
 		const formatTick = (timeDays: number) =>
-			isZoomed
+			zoomed
 				? zoomTimeFormat.format(new Date(startTimestamp + timeDays * 86400000))
 				: timeMode === 'days'
 					? `${numberFormat.format(Math.floor(timeDays))}d`
 					: zoomTimeFormat.format(new Date(startTimestamp + timeDays * 86400000));
 		return [
-			{ timeDays: visibleStartDays, label: isZoomed ? formatTick(visibleStartDays) : 'Now' },
+			{ timeDays: visibleStartDays, label: zoomed ? formatTick(visibleStartDays) : 'Now' },
 			{ timeDays: midpoint, label: formatTick(midpoint) },
 			{
 				timeDays: visibleEndDays,
-				label: isZoomed ? formatTick(visibleEndDays) : timeMode === 'deadline' ? 'Event ends' : 'End'
+				label: zoomed ? formatTick(visibleEndDays) : timeMode === 'deadline' ? 'Event ends' : 'End'
 			}
 		];
 	});
 
 	function formatPointTime(point: TimelinePoint): string {
-		if (currentZoomLevel > 0) {
+		if (isZoomed) {
 			return zoomTimeFormat.format(new Date(startTimestamp + point.timeDays * 86400000));
 		}
 		if (point.action === 'start') return 'Now';
@@ -301,27 +289,72 @@
 		hoveredIndex = null;
 	}
 
-	function setZoomLevel(level: number): void {
-		const center = (visibleStartDays + visibleEndDays) / 2;
-		zoomCenterFraction = center / zoomDomainDays;
-		zoomLevel = Math.max(0, Math.min(maxZoomLevel, level));
+	function handleChartKeydown(event: KeyboardEvent): void {
+		if (visiblePoints.length === 0) return;
+		const lastIndex = visiblePoints.length - 1;
+		if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+			event.preventDefault();
+			const currentIndex =
+				hoveredIndex ?? (event.key === 'ArrowRight' ? -1 : visiblePoints.length);
+			hoveredIndex = Math.max(
+				0,
+				Math.min(lastIndex, currentIndex + (event.key === 'ArrowRight' ? 1 : -1))
+			);
+			lockedIndex = null;
+			return;
+		}
+		if (event.key === 'Home' || event.key === 'End') {
+			event.preventDefault();
+			hoveredIndex = event.key === 'Home' ? 0 : lastIndex;
+			lockedIndex = null;
+			return;
+		}
+		if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			if (hoveredIndex === null) hoveredIndex = 0;
+			else lockedIndex = lockedIndex === hoveredIndex ? null : hoveredIndex;
+			return;
+		}
+		if (event.key === 'Escape') clearLockedPoint();
+	}
+
+	function changeZoom(direction: -1 | 1): void {
+		const currentSpan = zoomEndFraction - zoomStartFraction;
+		const nextSpan =
+			direction === 1
+				? Math.max(minimumZoomFraction, currentSpan / 2)
+				: Math.min(1, currentSpan * 2);
+		const center = (zoomStartFraction + zoomEndFraction) / 2;
+		zoomStartFraction = Math.max(0, Math.min(1 - nextSpan, center - nextSpan / 2));
+		zoomEndFraction = zoomStartFraction + nextSpan;
 		clearLockedPoint();
 	}
 
 	function panZoomWindow(direction: -1 | 1): void {
-		const halfWindowFraction = visibleDurationDays / (2 * zoomDomainDays);
-		const currentCenterFraction = (visibleStartDays + visibleEndDays) / (2 * zoomDomainDays);
-		const nextCenterFraction = currentCenterFraction + direction * (visibleDurationDays * 0.8) / zoomDomainDays;
-		zoomCenterFraction = Math.max(
-			halfWindowFraction,
-			Math.min(1 - halfWindowFraction, nextCenterFraction)
-		);
+		const span = zoomEndFraction - zoomStartFraction;
+		const nextStart = Math.max(0, Math.min(1 - span, zoomStartFraction + direction * span * 0.8));
+		zoomStartFraction = nextStart;
+		zoomEndFraction = nextStart + span;
+		clearLockedPoint();
+	}
+
+	function updateZoomStart(event: Event): void {
+		if (!(event.currentTarget instanceof HTMLInputElement)) return;
+		const nextStart = Number(event.currentTarget.value) / 1000;
+		zoomStartFraction = Math.min(nextStart, zoomEndFraction - minimumZoomFraction);
+		clearLockedPoint();
+	}
+
+	function updateZoomEnd(event: Event): void {
+		if (!(event.currentTarget instanceof HTMLInputElement)) return;
+		const nextEnd = Number(event.currentTarget.value) / 1000;
+		zoomEndFraction = Math.max(nextEnd, zoomStartFraction + minimumZoomFraction);
 		clearLockedPoint();
 	}
 
 	function resetZoom(): void {
-		zoomLevel = 0;
-		zoomCenterFraction = 0.5;
+		zoomStartFraction = 0;
+		zoomEndFraction = 1;
 		clearLockedPoint();
 	}
 
@@ -391,7 +424,7 @@
 				<button
 					class="chart-layout-button"
 					type="button"
-					disabled={currentZoomLevel === 0 || visibleStartDays <= 0}
+					disabled={!isZoomed || visibleStartDays <= 0}
 					onclick={() => panZoomWindow(-1)}
 				>
 					Earlier
@@ -399,23 +432,23 @@
 				<button
 					class="chart-layout-button"
 					type="button"
-					disabled={currentZoomLevel === 0}
-					onclick={() => setZoomLevel(currentZoomLevel - 1)}
+					disabled={!isZoomed}
+					onclick={() => changeZoom(-1)}
 				>
 					Zoom out
 				</button>
 				<button
 					class="chart-layout-button"
 					type="button"
-					disabled={currentZoomLevel >= maxZoomLevel}
-					onclick={() => setZoomLevel(currentZoomLevel + 1)}
+					disabled={visibleDurationDays <= minimumZoomDays}
+					onclick={() => changeZoom(1)}
 				>
 					Zoom in
 				</button>
 				<button
 					class="chart-layout-button"
 					type="button"
-					disabled={currentZoomLevel === 0 || visibleEndDays >= durationDays}
+					disabled={!isZoomed || zoomEndFraction >= 1}
 					onclick={() => panZoomWindow(1)}
 				>
 					Later
@@ -423,7 +456,7 @@
 				<button
 					class="chart-layout-button"
 					type="button"
-					disabled={currentZoomLevel === 0}
+					disabled={!isZoomed}
 					onclick={resetZoom}
 				>
 					Reset
@@ -436,7 +469,9 @@
 		class="chart"
 		viewBox="0 0 680 310"
 		role="img"
-		aria-label={`${label}${togetherMode ? ' comparison' : showChallengePoints ? ' and challenge points' : ''} projected over ${numberFormat.format(durationDays)} days`}
+		aria-label={`${label}${togetherMode ? ' comparison' : showChallengePoints ? ' and challenge points' : ''} projected over ${numberFormat.format(durationDays)} days. Use arrow keys to inspect points, Home and End to jump, Enter to pin, and Escape to clear.`}
+		tabindex="0"
+		onkeydown={handleChartKeydown}
 		{@attach attachChartHover}
 	>
 		{#each [0, 0.5, 1] as fraction}
@@ -512,6 +547,44 @@
 		{/if}
 	</svg>
 
+	{#if expanded}
+		<div class="zoom-range-control">
+			<div class="zoom-range-caption">
+				<span>Visible time range</span>
+				<span>Upper handle: start · lower handle: end</span>
+			</div>
+			<div
+				class="zoom-range-track"
+				style={`--range-start: ${zoomStartFraction * 100}%; --range-end: ${zoomEndFraction * 100}%`}
+			>
+				<div class="zoom-range-selected"></div>
+				<input
+					class="zoom-range-handle zoom-range-start"
+					type="range"
+					min="0"
+					max={Math.max(0, Math.floor((zoomEndFraction - minimumZoomFraction) * 1000))}
+					step="1"
+					value={Math.round(zoomStartFraction * 1000)}
+					aria-label="Visible range start"
+					aria-valuetext={`Start at ${zoomTimeFormat.format(new Date(startTimestamp + visibleStartDays * 86400000))}`}
+					oninput={updateZoomStart}
+				/>
+				<input
+					class="zoom-range-handle zoom-range-end"
+					type="range"
+					min={Math.min(1000, Math.ceil((zoomStartFraction + minimumZoomFraction) * 1000))}
+					max="1000"
+					step="1"
+					value={Math.round(zoomEndFraction * 1000)}
+					aria-label="Visible range end"
+					aria-valuetext={`End at ${zoomTimeFormat.format(new Date(startTimestamp + visibleEndDays * 86400000))}`}
+					oninput={updateZoomEnd}
+				/>
+			</div>
+			<div class="zoom-range-endpoints"><span>Now</span><span>Event ends</span></div>
+		</div>
+	{/if}
+
 	<div class="chart-readout" role="status" aria-live="polite">
 		<div class="chart-readout-values">
 			{#if hoveredPoint}
@@ -531,7 +604,7 @@
 					<span>Challenge Live reward multiplier: {numberFormat.format(hoveredPoint.challengeLives)}×</span>
 				{/if}
 			{:else}
-				Hover to inspect estimates. Click within 10px of a plotted point to pin it; click an empty part of the graph to clear it.
+				Hover to inspect estimates or use the arrow keys while the chart is focused. Click within 10px of a plotted point or press Enter to pin it; press Escape or click an empty chart area to clear it. Home and End jump to the first and last points.
 			{/if}
 		</div>
 		{#if lockedIndex !== null}
@@ -597,6 +670,110 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
+	}
+
+	.zoom-range-control {
+		margin: 8px 12px 0;
+		color: #625c68;
+		font-size: 0.78rem;
+	}
+
+	.zoom-range-caption,
+	.zoom-range-endpoints {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.zoom-range-caption span:last-child {
+		text-align: right;
+	}
+
+	.zoom-range-track {
+		position: relative;
+		height: 46px;
+		margin: 4px 9px 0;
+	}
+
+	.zoom-range-track::before,
+	.zoom-range-selected {
+		position: absolute;
+		top: 20px;
+		height: 6px;
+		border-radius: 999px;
+	}
+
+	.zoom-range-track::before {
+		content: '';
+		inset-inline: 0;
+		background: #e9e5ed;
+	}
+
+	.zoom-range-selected {
+		left: var(--range-start);
+		width: calc(var(--range-end) - var(--range-start));
+		background: #6944a1;
+	}
+
+	.zoom-range-handle {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 28px;
+		margin: 0;
+		padding: 0;
+		appearance: none;
+		background: transparent;
+		pointer-events: none;
+	}
+
+	.zoom-range-start {
+		top: 0;
+		z-index: 2;
+	}
+
+	.zoom-range-end {
+		top: 18px;
+	}
+
+	.zoom-range-handle::-webkit-slider-runnable-track {
+		height: 6px;
+		background: transparent;
+	}
+
+	.zoom-range-handle::-moz-range-track {
+		height: 6px;
+		border: 0;
+		background: transparent;
+	}
+
+	.zoom-range-handle::-webkit-slider-thumb {
+		box-sizing: border-box;
+		width: 18px;
+		height: 18px;
+		margin-top: -6px;
+		appearance: none;
+		border: 3px solid #6944a1;
+		border-radius: 50%;
+		background: #fff;
+		cursor: ew-resize;
+		pointer-events: auto;
+	}
+
+	.zoom-range-handle::-moz-range-thumb {
+		box-sizing: border-box;
+		width: 18px;
+		height: 18px;
+		border: 3px solid #6944a1;
+		border-radius: 50%;
+		background: #fff;
+		cursor: ew-resize;
+		pointer-events: auto;
+	}
+
+	.zoom-range-endpoints {
+		font-size: 0.72rem;
 	}
 
 	.chart-layout-button,
@@ -666,6 +843,11 @@
 
 	.chart:hover {
 		cursor: crosshair;
+	}
+
+	.chart:focus-visible {
+		outline: 2px solid #6944a1;
+		outline-offset: 3px;
 	}
 
 	.grid-line {

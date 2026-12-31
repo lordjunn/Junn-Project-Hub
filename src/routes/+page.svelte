@@ -365,12 +365,21 @@
 	}
 
 	function presetIdForReward(reward: Pick<RewardDraft, 'name' | 'badgesPerItem' | 'quantity'>) {
-		return quickRewardPresets.find(
+		const matchedPreset = quickRewardPresets.find(
 			({ reward: presetReward }) =>
 				reward.name === presetReward.name &&
 				reward.badgesPerItem === presetReward.badgesPerItem &&
 				reward.quantity === presetReward.quantity
-		)?.id;
+		);
+		if (matchedPreset) return matchedPreset.id;
+		if (
+			reward.name === 'Max out character' &&
+			reward.badgesPerItem === 475000 &&
+			reward.quantity === 1
+		) {
+			return 'maxedCharacter';
+		}
+		return undefined;
 	}
 
 	function addQuickReward(preset: QuickRewardPreset): void {
@@ -1424,7 +1433,7 @@
 						timeMode={timeMode}
 						startTimestamp={now}
 						expanded={expandedChart === 'eventBadges'}
-						showChallengePoints={false}
+						showChallengePoints={true}
 						togetherMode={false}
 						comparisonCurrent={currentPoints}
 						comparisonTarget={targetPoints ?? 1}

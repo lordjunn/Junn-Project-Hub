@@ -423,9 +423,17 @@ function skipOpportunityDays(input: CalculatorInput): number[] {
 	return [0, ...input.flames.adResetDays.filter((day) => day < input.daysRemaining)];
 }
 
+function getNaturalFlameGainDays(input: CalculatorInput): number[] {
+	return (
+		input.flameGainDays ??
+		Array.from({ length: input.flameDays }, (_, index) => index + 1).filter(
+			(day) => day <= input.daysRemaining
+		)
+	);
+}
+
 function fundedSkipFlames(input: CalculatorInput): number {
-	const naturalGainDays =
-		input.flameGainDays ?? Array.from({ length: input.flameDays }, (_, index) => index + 1);
+	const naturalGainDays = getNaturalFlameGainDays(input);
 	const skipWindows = skipOpportunityDays(input);
 	const timelineDays = [...naturalGainDays, ...input.flames.adResetDays, ...skipWindows]
 		.sort((first, second) => first - second)
@@ -531,7 +539,8 @@ function projectFlames(input: CalculatorInput): FlameProjection | null {
 	const { flames } = input;
 	const flamesFromAds = flames.adResetDays.length * flames.adsPerDay * FLAMES_PER_AD;
 	const dailyFlames = flames.gainedPerDay + flames.adsPerDay * FLAMES_PER_AD;
-	const naturalGainCount = input.flameGainDays?.length ?? input.flameDays;
+	const naturalGainDays = getNaturalFlameGainDays(input);
+	const naturalGainCount = naturalGainDays.length;
 	const dailyFlameGains = naturalGainCount * flames.gainedPerDay;
 	const baseFlamesAvailable = flames.current + dailyFlameGains + flamesFromAds;
 	const skipDays = skipOpportunityDays(input).length;
@@ -541,9 +550,7 @@ function projectFlames(input: CalculatorInput): FlameProjection | null {
 	const unfundedSkipFlames = Math.max(0, flamesUsedForSkips - fundedSkipFlamesValue);
 	const totalAvailable = Math.max(0, baseFlamesAvailable - flamesUsedForSkips);
 	const adResetsToday = flames.adResetDays.filter((day) => day <= 1).length;
-	const hasNaturalGainToday = input.flameGainDays
-		? input.flameGainDays.some((day) => day <= 1)
-		: input.flameDays > 0;
+	const hasNaturalGainToday = naturalGainDays.some((day) => day <= 1);
 	const flamesAvailableTodayBeforeSkips =
 		flames.current +
 		(hasNaturalGainToday ? flames.gainedPerDay : 0) +
@@ -696,7 +703,10 @@ function planEventPointCheckpointStrategy(
 	const regularPlaysWithoutChallenge = Math.ceil(
 		eventPointsNeeded / input.eventPoints.pointsPerPlay
 	);
-	if (regularPlaysWithoutChallenge <= flameProjection.regularPlaysAvailableToday) {
+	if (
+		regularPlaysWithoutChallenge <= flameProjection.regularPlaysAvailableToday &&
+		regularPlaysWithoutChallenge <= flameProjection.regularPlayCapacity
+	) {
 		return {
 			action: 'wait',
 			target: checkpoint,
@@ -721,7 +731,12 @@ function planEventPointCheckpointStrategy(
 					? Number.POSITIVE_INFINITY
 					: Math.ceil(challengePointsShortfall / input.challengePointsPerRegularPlay);
 		const regularPlays = Math.max(regularPlaysForPoints, regularPlaysForChallengePoints);
-		if (regularPlays > flameProjection.regularPlaysAvailableToday) continue;
+		if (
+			regularPlays > flameProjection.regularPlaysAvailableToday ||
+			regularPlays > flameProjection.regularPlayCapacity
+		) {
+			continue;
+		}
 
 		const overrun =
 			regularPlays * input.eventPoints.pointsPerPlay +
@@ -867,8 +882,7 @@ function projectTimeline(
 	let completedSkipDays = 0;
 	let skipUsedInWindow = false;
 	const skipWindows = skipOpportunityDays(input);
-	const naturalGainDays =
-		input.flameGainDays ?? Array.from({ length: input.flameDays }, (_, index) => index + 1);
+	const naturalGainDays = getNaturalFlameGainDays(input);
 	const timelineDays = [
 		...Array.from({ length: stepCount }, (_, index) => duration * ((index + 1) / stepCount)),
 		...naturalGainDays,
@@ -1041,7 +1055,7 @@ export function calculateEventPlan(input: CalculatorInput): CalculationResult {
 
 	const baseFlamesAvailable =
 		input.flames.current +
-		(input.flameGainDays?.length ?? input.flameDays) * input.flames.gainedPerDay +
+		getNaturalFlameGainDays(input).length * input.flames.gainedPerDay +
 		input.flames.adResetDays.length * input.flames.adsPerDay * FLAMES_PER_AD;
 	if (!Number.isSafeInteger(baseFlamesAvailable)) {
 		return {

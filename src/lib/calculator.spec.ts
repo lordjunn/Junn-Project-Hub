@@ -689,6 +689,39 @@ describe('calculateEventPlan', () => {
 		});
 	});
 
+	it('does not let a checkpoint override total regular-play capacity reserved for skips', () => {
+		const input = sampleInput();
+		input.daysRemaining = 2;
+		input.flameDays = 0;
+		input.eventPoints.current = 74000;
+		input.eventPoints.target = 100000;
+		input.eventPoints.pointsPerPlay = 1000;
+		input.eventPoints.pointsPerChallengeLive = 1600;
+		input.eventPoints.checkpoints = [75000];
+		input.eventCurrency.current = input.eventCurrency.target;
+		input.challenge.currentPoints = 0;
+		input.challengePointsPerRegularPlay = 0;
+		input.flames = {
+			current: 12,
+			gainedPerDay: 0,
+			adsPerDay: 0,
+			flamesPerPlay: 3,
+			adResetDays: [1]
+		};
+		input.skips.flamesPerDay = 8;
+
+		const result = calculateEventPlan(input);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.flameProjection).toMatchObject({
+			regularPlaysAvailableToday: 1,
+			regularPlayCapacity: 0,
+			plannedRegularPlays: 0
+		});
+		expect(result.timeline.some(({ action }) => action === 'regular-live')).toBe(false);
+	});
+
 	it('reports a flame shortfall and rejects more than two ads per day', () => {
 		const input = sampleInput();
 		input.challenge.currentPoints = 0;
@@ -720,6 +753,29 @@ describe('calculateEventPlan', () => {
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 		expect(result.eventPoints.requiredPerDay).toBe(8000);
+	});
+
+	it('does not count fallback natural flame gains after a fractional event end', () => {
+		const input = sampleInput();
+		input.daysRemaining = 0.5;
+		input.flameDays = 1;
+		input.flames = {
+			current: 0,
+			gainedPerDay: 3,
+			adsPerDay: 0,
+			flamesPerPlay: 1,
+			adResetDays: []
+		};
+
+		const result = calculateEventPlan(input);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.flameProjection).toMatchObject({
+			baseFlamesAvailable: 0,
+			regularPlayCapacity: 0
+		});
+		expect(result.timeline.every(({ timeDays }) => timeDays <= input.daysRemaining)).toBe(true);
 	});
 
 	it('spends challenge points only in whole 200-point lives', () => {
