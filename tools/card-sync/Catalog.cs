@@ -30,6 +30,10 @@ internal sealed record Catalog(
     public IReadOnlyList<Character> Characters { get; init; } = [];
     public IReadOnlyList<Bond> Bonds { get; init; } = [];
 
+    /// <summary>EXP at which each character rank and bond rank starts.</summary>
+    public IReadOnlyDictionary<int, long> CharacterRankExp { get; init; } = new Dictionary<int, long>();
+    public IReadOnlyDictionary<int, long> BondRankExp { get; init; } = new Dictionary<int, long>();
+
     public CatalogCard? Find(CardKind kind, int id) => Cards.FirstOrDefault(card => card.Kind == kind && card.Id == id);
 
     /// <summary>The smallest cumulative EXP that reaches a level.</summary>
@@ -113,12 +117,17 @@ internal static class CatalogClient
         static List<CapRow> Caps(JsonElement rows, string key, string stage) => rows.EnumerateArray()
             .Select(row => row.GetProperty("raw"))
             .Select(raw => new CapRow(Int(raw, key), Int(raw, stage), Int(raw, "_limitLevel"))).ToList();
+        static Dictionary<int, long> Ranks(JsonElement rows) => rows.EnumerateArray().ToDictionary(row => Int(row, "rank"), row => row.GetProperty("exp").GetInt64());
         return new Catalog(
             cards,
             Levels(root.GetProperty("memberCardLevels")),
             Levels(root.GetProperty("supportCardLevels")),
             Caps(root.GetProperty("memberCardLevelLimits"), "_rarity", "_awakeCount"),
-            Caps(root.GetProperty("supportCardRanks"), "_group", "_rank"));
+            Caps(root.GetProperty("supportCardRanks"), "_group", "_rank"))
+        {
+            CharacterRankExp = Ranks(root.GetProperty("characterRanks")),
+            BondRankExp = Ranks(root.GetProperty("friendshipRanks"))
+        };
     }
 
     private static int Int(JsonElement row, string name) => row.GetProperty(name).GetInt32();

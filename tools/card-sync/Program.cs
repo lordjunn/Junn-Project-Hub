@@ -194,7 +194,13 @@ internal static class Program
                 Console.WriteLine($"Saved: {server.Saved.Result}");
             }
 
-            Console.WriteLine("In Haneoka's Team Builder, choose Import, then Import JSON for that file, or Screenshots or screen recording for the videos, one at a time.");
+            Console.WriteLine("In Haneoka's Team Builder, choose Import, then \"Paste JSON, a code or a card list\" and paste the copied JSON.");
+            Console.WriteLine("Haneoka's own \"Import JSON\" file button did nothing when this was written.");
+            if (_recordings.Count > 0)
+            {
+                Console.WriteLine("Or choose Screenshots or screen recording for the videos, one at a time:");
+            }
+
             foreach (var recording in _recordings)
             {
                 Console.WriteLine($"  {recording}");

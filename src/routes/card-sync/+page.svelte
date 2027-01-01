@@ -60,10 +60,10 @@
 				<span>A page on your own PC shows each screenshot beside its values and marks the ones to check.</span>
 			</li>
 			<li>
-				<strong>Import the file in Haneoka</strong>
+				<strong>Paste the result into Haneoka</strong>
 				<span>
-					In the Team Builder, choose Import, then Import JSON. It can also save videos for Haneoka's own
-					screen recording importer.
+					Copy the JSON from that page. In the Team Builder, choose Import, then "Paste JSON, a code or a card
+					list". It can also save videos for Haneoka's own screen recording importer.
 				</span>
 			</li>
 		</ol>

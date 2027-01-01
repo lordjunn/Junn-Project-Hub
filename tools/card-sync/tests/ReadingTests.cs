@@ -17,7 +17,11 @@ public class ReadingTests
         [new(2, 1, 0), new(2, 55, 250000), new(2, 60, 300000), new(1, 70, 400000)],
         [new(2, 1, 0), new(2, 50, 190000)],
         [new(3, 1, 40), new(3, 2, 50), new(3, 3, 60), new(2, 5, 70)],
-        [new(2, 1, 40), new(2, 2, 50)]);
+        [new(2, 1, 40), new(2, 2, 50)])
+    {
+        CharacterRankExp = new Dictionary<int, long> { [1] = 0, [12] = 21 },
+        BondRankExp = new Dictionary<int, long> { [1] = 0, [9] = 130000 }
+    };
 
     private static TextLine At(string text, double y, double x = 0, double height = 30) => new(text, x, y, 100, height);
 
@@ -156,9 +160,18 @@ public class ReadingTests
         Assert.Equal("30000000001", player.GetProperty("_profileId").GetString());
         Assert.Equal("""{"_masterId":1,"_exp":300000,"_awakeCount":3,"_rank":2,"_liveSkillLevel":1,"_performanceSkillLevel":4}""", Flat(player.GetProperty("_memberCards")[0]));
         Assert.Equal("""{"_masterId":1,"_exp":190000,"_rank":2}""", Flat(player.GetProperty("_supportCards")[0]));
-        Assert.Equal("""{"_masterId":7,"_rank":12}""", Flat(player.GetProperty("_characters")[0]));
-        Assert.Equal("""{"_masterCharacterFriendshipId":102,"_rank":9}""", Flat(player.GetProperty("_characterFriendships")[0]));
+        Assert.Equal("""{"_masterId":7,"_exp":21,"_rank":12}""", Flat(player.GetProperty("_characters")[0]));
+        Assert.Equal("""{"_masterCharacterFriendshipId":102,"_exp":130000,"_rank":9}""", Flat(player.GetProperty("_characterFriendships")[0]));
         Assert.Equal(4, player.GetProperty("playerModifiers").GetProperty("vipRank").GetInt32());
+    }
+
+    [Fact]
+    public void RefusesRanksThatDoNotExist()
+    {
+        var bonuses = new AccountBonuses();
+        bonuses.CharacterRanks[7] = 99;
+        bonuses.BondRanks[102] = 77;
+        Assert.Equal(["There is no character rank 99.", "There is no bond rank 77."], GameSave.Problems("30000000001", [], bonuses, Cards));
     }
 
     [Fact]

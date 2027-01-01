@@ -7,7 +7,7 @@ namespace JunnCardSync;
 
 internal sealed record SaveRequest(string? PlayerId, int? TgwRank, Dictionary<int, int>? CharacterRanks, Dictionary<int, int>? BondRanks, List<SavedCard>? Cards);
 internal sealed record SavedCard(CardKind Kind, int Index, int? CardId, int? Level, int? Training, int? Rank, int? LiveSkill, int? GekisoSkill, bool Skip);
-internal sealed record SaveReply(bool Saved, string? Path, IReadOnlyList<string> Problems);
+internal sealed record SaveReply(bool Saved, string? Path, string? Json, IReadOnlyList<string> Problems);
 
 /// <summary>
 /// The correction page. It listens on this PC only, and every request needs the random key in the address that
@@ -120,13 +120,14 @@ internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> r
         var problems = GameSave.Problems(request.PlayerId, cards, extras, catalog);
         if (problems.Count > 0)
         {
-            return new(false, null, problems);
+            return new(false, null, null, problems);
         }
 
         var path = Path.Combine(outputFolder, $"haneoka-save-{DateTime.Now:HHmmss}.json");
-        File.WriteAllText(path, GameSave.Write(request.PlayerId!, cards, extras, catalog, DateTimeOffset.Now));
+        var json = GameSave.Write(request.PlayerId!, cards, extras, catalog, DateTimeOffset.Now);
+        File.WriteAllText(path, json);
         _saved.TrySetResult(path);
-        return new(true, path, []);
+        return new(true, path, json, []);
     }
 
     /// <summary>Lists cards that are only in an existing export or only in this run. The export is not kept.</summary>

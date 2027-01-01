@@ -11,8 +11,8 @@ A Windows app that reads your BanG Dream! Our Notes cards from an Android phone'
    - **Member cards** and **Snapshots**: all cards or a number of cards, with optional video for Haneoka's own importer
    - **T.G.W card level**
    - **Character ranks**, with or without **bonds**
-5. Choose **Check the results and save the JSON**. Fix anything marked on the page that opens, type your 11-digit player ID, and save.
-6. In Haneoka's Team Builder, choose **Import**, then **Import JSON**.
+5. Choose **Check the results and save the JSON**. Fix anything marked on the page that opens, type your 11-digit player ID, save, and press **Copy JSON**.
+6. In Haneoka's Team Builder, choose **Import**, then **Paste JSON, a code or a card list**. Its **Import JSON** file button did nothing when this was written. If you only read some of your cards, choose **Merge ownership**.
 
 Leave the phone alone while it works. Press `Q` in the app to stop. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
 

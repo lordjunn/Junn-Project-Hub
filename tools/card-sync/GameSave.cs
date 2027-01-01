@@ -66,6 +66,11 @@ internal static partial class GameSave
             problems.Add($"{string.Join(" and ", repeat.Select(reading => $"{reading.Kind} {reading.Index + 1}"))} are set to the same card.");
         }
 
+        foreach (var (label, ranks, table) in new[] { ("character rank", bonuses.CharacterRanks, catalog.CharacterRankExp), ("bond rank", bonuses.BondRanks, catalog.BondRankExp) })
+        {
+            problems.AddRange(ranks.Values.Where(rank => !table.ContainsKey(rank)).Distinct().Select(rank => $"There is no {label} {rank}."));
+        }
+
         if (used.Length == 0 && bonuses.TgwRank is null && bonuses.CharacterRanks.Count == 0 && bonuses.BondRanks.Count == 0)
         {
             problems.Add("There is nothing to save.");
@@ -89,8 +94,8 @@ internal static partial class GameSave
             ("_liveSkillLevel", reading.LiveSkill), ("_performanceSkillLevel", reading.GekisoSkill))));
         AddRows(player, "_supportCards", used.Where(reading => reading.Kind == CardKind.Snapshot).Select(reading => Row(
             ("_masterId", reading.CardId), ("_exp", Exp(reading, catalog)), ("_rank", reading.Rank))));
-        AddRows(player, "_characters", bonuses.CharacterRanks.OrderBy(pair => pair.Key).Select(pair => Row(("_masterId", pair.Key), ("_rank", pair.Value))));
-        AddRows(player, "_characterFriendships", bonuses.BondRanks.OrderBy(pair => pair.Key).Select(pair => Row(("_masterCharacterFriendshipId", pair.Key), ("_rank", pair.Value))));
+        AddRows(player, "_characters", bonuses.CharacterRanks.OrderBy(pair => pair.Key).Select(pair => Row(("_masterId", pair.Key), ("_exp", ExpAt(catalog.CharacterRankExp, pair.Value)), ("_rank", pair.Value))));
+        AddRows(player, "_characterFriendships", bonuses.BondRanks.OrderBy(pair => pair.Key).Select(pair => Row(("_masterCharacterFriendshipId", pair.Key), ("_exp", ExpAt(catalog.BondRankExp, pair.Value)), ("_rank", pair.Value))));
         if (bonuses.TgwRank is { } tgw)
         {
             player["playerModifiers"] = new JsonObject { ["vipRank"] = tgw };
@@ -116,6 +121,9 @@ internal static partial class GameSave
             : [];
         return (Ids("_memberCards"), Ids("_supportCards"));
     }
+
+    /// <summary>Haneoka's Team Builder ignores a character rank that comes without EXP, although its docs say rank is enough.</summary>
+    private static long? ExpAt(IReadOnlyDictionary<int, long> table, int rank) => table.TryGetValue(rank, out var exp) ? exp : null;
 
     private static long? Exp(CardReading reading, Catalog catalog) =>
         reading.Level is { } level && catalog.Find(reading.Kind, reading.CardId!.Value) is { } card ? catalog.ExpFor(card, level) : null;
