@@ -110,12 +110,11 @@ Tried on one phone, an HONOR 200 (2664 x 1200), Global server, game text in Engl
 - Videos were saved at full resolution in parts of up to 146 seconds.
 - T.G.W card level, all 25 character ranks and 48 of 50 bonds were read in one run. The two missed bonds had misread names. That is fixed, and the fix reads the same pages correctly from screenshots, but the bond run has not been repeated since.
 - Closing the game's own reward box was done by a test script and by automated tests, not yet by the app itself.
-- The JSON was pasted into Haneoka's Team Builder, which took all 77 members and 86 snapshots. That file had character ranks without EXP, which Haneoka ignores; the app now writes EXP as well.
+- The JSON was pasted into Haneoka's Team Builder, which took all 77 members and 86 snapshots. That file had character ranks without EXP, which Haneoka ignores. A second file with EXP brought in all 25 ranks and the T.G.W card level correctly, and the app now writes EXP as well.
 
 Not tried yet:
 
 - importing the videos in Haneoka
-- importing character ranks with EXP from a real account (a made-up file showed them correctly in Haneoka's preview)
 - any other phone or tablet, or the Japan server
 
 ## Reference
