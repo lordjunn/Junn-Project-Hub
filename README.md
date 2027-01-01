@@ -59,7 +59,10 @@ Before opening a pull request, run:
 npm run check
 npm test
 npm run build
+npm run test:browser
 ```
+
+The browser test opens the output of `npm run build` in your installed Google Chrome with a faked Haneoka event, so build first. It needs no `.env` values or database of its own.
 
 ## Deploy to Cloudflare
 

@@ -42,6 +42,19 @@ jobs:
           ORIGIN: http://localhost:5173
           BETTER_AUTH_SECRET: ci-build-only-not-a-real-secret-0000000000000000
 
+      - name: Test the built page in Chrome
+        run: npm run test:browser
+        timeout-minutes: 3
+
+      - name: Upload browser test traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != '' && vars.CLOUDFLARE_D1_DATABASE_ID != ''
     needs: validate
