@@ -1,0 +1,162 @@
+using System.Text.Json;
+using JunnCardSync;
+using Xunit;
+
+namespace CardSync.Tests;
+
+public class ReadingTests
+{
+    // Invented cards and tables. Nothing here comes from a real account.
+    internal static readonly Catalog Cards = new(
+        [
+            new(CardKind.Member, 1, "Morning Encore", "Aoi Tanaka", 3, 2, 1, 20000, 15000, 16000),
+            new(CardKind.Member, 2, "Morning Encore", "Hina Mori", 3, 2, 1, 15000, 20000, 16000),
+            new(CardKind.Member, 3, "Paper Lanterns", "Aoi Tanaka", 2, 1, 1, 9000, 9500, 12000),
+            new(CardKind.Snapshot, 1, "Rooftop Lunch", "Hina Mori", 3, 2, 2, 2000, 1500, 1600)
+        ],
+        [new(2, 1, 0), new(2, 55, 250000), new(2, 60, 300000), new(1, 70, 400000)],
+        [new(2, 1, 0), new(2, 50, 190000)],
+        [new(3, 1, 40), new(3, 2, 50), new(3, 3, 60), new(2, 5, 70)],
+        [new(2, 1, 40), new(2, 2, 50)]);
+
+    private static TextLine At(string text, double y, double x = 0, double height = 30) => new(text, x, y, 100, height);
+
+    private static readonly TextLine[] GoodSkills =
+        [At("Leader Skill", 20), At("Lv. 4/5", 22, 400), At("LIVE Skill", 200), At("Lv. 2/5", 203, 400), At("GEKISO Skill", 410), At("Lv. 3/5", 412, 400)];
+
+    [Theory]
+    [InlineData("Lv.60 /60 Training", 60, 60)]
+    [InlineData("Lv.60160 Training", 60, 60)]
+    [InlineData("Lv. 1/40", 1, 40)]
+    [InlineData("Lv.1140", 1, 40)]
+    public void ReadsLevelAndCap(string text, int level, int cap) => Assert.Equal((level, cap), TextParsing.Level(text));
+
+    [Theory]
+    [InlineData("Lv.61/60")]
+    [InlineData("Lv.60/65")]
+    [InlineData("Training")]
+    [InlineData("Lv.0/60")]
+    public void RejectsImpossibleLevels(string text) => Assert.Null(TextParsing.Level(text));
+
+    [Theory]
+    [InlineData("Bond Rank 19", 50, 19)]
+    [InlineData("RANK 7/21", 21, 7)]
+    [InlineData("RANK 7121", 21, null)]
+    [InlineData("Bond Rank 60", 50, null)]
+    [InlineData("RANK", 50, null)]
+    public void ReadsRanks(string text, int most, int? rank) => Assert.Equal(rank, TextParsing.Rank(text, most));
+
+    [Fact]
+    public void ReadsBothSkillLevelsFromTheirOwnHeadings() => Assert.Equal((2, 3), TextParsing.Skills(GoodSkills));
+
+    [Fact]
+    public void LeavesGekisoEmptyWhenItsHeadingIsOffScreen() =>
+        Assert.Equal((2, (int?)null), TextParsing.Skills([.. GoodSkills.Take(4)]));
+
+    [Fact]
+    public void SkillDescriptionMentioningLiveIsNotTheHeading() =>
+        Assert.Equal(((int?)null, (int?)null), TextParsing.Skills([At("When the member activates a LIVE Skill", 200), At("Lv. 2/5", 203, 400)]));
+
+    [Fact]
+    public void SameTitleIsSeparatedByName() => Assert.Equal(2, CardMatcher.Match(CardKind.Member, "Morning Encore Hina Mori", null, Cards).Card!.Id);
+
+    [Fact]
+    public void PowerValuesIdentifyACardWithAnUnreadableTitle()
+    {
+        var match = CardMatcher.Match(CardKind.Member, "", [18500, 13875, 14800], Cards);
+        Assert.Equal(1, match.Card!.Id);
+        Assert.False(match.Certain);
+    }
+
+    [Fact]
+    public void StrayLastDigitInAPowerValueIsTolerated() =>
+        Assert.Equal(1, CardMatcher.Match(CardKind.Member, "Morning Encore Aoi Tanaka", [185001, 13875, 14800], Cards).Card!.Id);
+
+    [Fact]
+    public void DisagreementBetweenTitleAndPowerIsFlagged()
+    {
+        var match = CardMatcher.Match(CardKind.Member, "Paper Lanterns Aoi Tanaka", [13875, 18500, 14800], Cards);
+        Assert.False(match.Certain);
+        Assert.Equal(3, match.Card!.Id);
+    }
+
+    [Fact]
+    public void UnknownCardIsNotGuessed() => Assert.Null(CardMatcher.Match(CardKind.Member, "zzzz", null, Cards).Card);
+
+    [Fact]
+    public void TrainingComesFromTheLevelCap()
+    {
+        var reading = ReadingBuilder.Build(CardKind.Member, 0, new("Morning Encore Aoi Tanaka", "Lv.55/60", [], GoodSkills, 2), Cards);
+        Assert.Equal((1, 55, 3, 2, 2, 3), (reading.CardId, reading.Level, reading.Training, reading.Rank, reading.LiveSkill, reading.GekisoSkill));
+        Assert.Empty(reading.Notes);
+    }
+
+    [Fact]
+    public void LimitBreakComesFromTheSnapshotCap()
+    {
+        var reading = ReadingBuilder.Build(CardKind.Snapshot, 0, new("Rooftop Lunch Hina Mori", "Lv. 1/50", [], [], null), Cards);
+        Assert.Equal((1, 1, 2), (reading.CardId, reading.Level, reading.Rank));
+        Assert.Empty(reading.Notes);
+    }
+
+    [Fact]
+    public void WritesTheDocumentedFormat()
+    {
+        var bonuses = new AccountBonuses { TgwRank = 4 };
+        bonuses.CharacterRanks[7] = 12;
+        bonuses.BondRanks[102] = 9;
+        var json = GameSave.Write("30000000001",
+            [
+                new() { Kind = CardKind.Member, Index = 0, CardId = 1, Level = 60, Training = 3, Rank = 2, LiveSkill = 1, GekisoSkill = 4 },
+                new() { Kind = CardKind.Snapshot, Index = 0, CardId = 1, Level = 50, Rank = 2 }
+            ], bonuses, Cards, new DateTimeOffset(2027, 1, 1, 9, 0, 0, TimeSpan.FromHours(8)));
+        var root = JsonDocument.Parse(json).RootElement;
+        Assert.Equal("haneoka-game-save-v1", root.GetProperty("schema").GetString());
+        Assert.Equal("intl", root.GetProperty("server").GetString());
+        Assert.Equal("2027-01-01T09:00:00+08:00", root.GetProperty("savedAt").GetString());
+        var player = root.GetProperty("player");
+        Assert.Equal("30000000001", player.GetProperty("_profileId").GetString());
+        Assert.Equal("""{"_masterId":1,"_exp":300000,"_awakeCount":3,"_rank":2,"_liveSkillLevel":1,"_performanceSkillLevel":4}""", Flat(player.GetProperty("_memberCards")[0]));
+        Assert.Equal("""{"_masterId":1,"_exp":190000,"_rank":2}""", Flat(player.GetProperty("_supportCards")[0]));
+        Assert.Equal("""{"_masterId":7,"_rank":12}""", Flat(player.GetProperty("_characters")[0]));
+        Assert.Equal("""{"_masterCharacterFriendshipId":102,"_rank":9}""", Flat(player.GetProperty("_characterFriendships")[0]));
+        Assert.Equal(4, player.GetProperty("playerModifiers").GetProperty("vipRank").GetInt32());
+    }
+
+    [Fact]
+    public void LeavesOutWhatWasNotRead()
+    {
+        var json = GameSave.Write("50000000001", [new() { Kind = CardKind.Member, Index = 0, CardId = 1 }, new() { Kind = CardKind.Member, Index = 1, Skip = true }], new(), Cards, DateTimeOffset.UnixEpoch);
+        var root = JsonDocument.Parse(json).RootElement;
+        Assert.Equal("jp", root.GetProperty("server").GetString());
+        Assert.Equal("""{"_masterId":1}""", Flat(Assert.Single(root.GetProperty("player").GetProperty("_memberCards").EnumerateArray())));
+        Assert.False(root.GetProperty("player").TryGetProperty("playerModifiers", out _));
+    }
+
+    [Theory]
+    [InlineData("12345678901")]
+    [InlineData("3000000000")]
+    [InlineData("3000000000a")]
+    [InlineData(null)]
+    public void RejectsBadPlayerIds(string? id) => Assert.Null(GameSave.ServerFor(id));
+
+    [Fact]
+    public void RefusesUnknownRepeatedAndImpossibleCards()
+    {
+        CardReading Member(int index, int? id, int? level = null, int? training = null) => new() { Kind = CardKind.Member, Index = index, CardId = id, Level = level, Training = training };
+        var problems = GameSave.Problems("30000000001", [Member(0, null), Member(1, 1, 60, 2), Member(2, 1), Member(3, 3, 12)], new(), Cards);
+        Assert.Equal(4, problems.Count);
+    }
+
+    [Theory]
+    [InlineData("""{"player":{"_memberCards":[{"_masterId":5}],"_supportCards":[{"_masterId":6}]}}""")]
+    [InlineData("""{"_player":{"_memberCards":[{"_masterId":5}],"_supportCards":[{"_masterId":6}]}}""")]
+    public void ReadsCardIdsFromEitherExportLayout(string json)
+    {
+        var (members, snapshots) = GameSave.ReadCardIds(json);
+        Assert.Equal([5], members);
+        Assert.Equal([6], snapshots);
+    }
+
+    private static string Flat(JsonElement element) => JsonSerializer.Serialize(element);
+}

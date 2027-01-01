@@ -1,0 +1,88 @@
+using System.Text.RegularExpressions;
+
+namespace JunnCardSync;
+
+internal sealed record TextLine(string Text, double X, double Y, double Width, double Height)
+{
+    public double MiddleY => Y + Height / 2;
+}
+
+/// <summary>Turns recognised text into values. A value that is not clearly readable is null, never a guess.</summary>
+internal static partial class TextParsing
+{
+    private static readonly int[] Caps = [30, 40, 50, 60, 70, 80, 90];
+
+    public static (int Level, int Cap)? Level(string text)
+    {
+        var clean = text.Replace('O', '0').Replace('o', '0').Replace('l', '1').Replace('I', '1');
+        var match = SlashLevel().Match(clean);
+        if (match.Success)
+        {
+            return Check(int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value));
+        }
+
+        // The slash is often read as a 1, so "60/60" arrives as "60160".
+        foreach (Match run in DigitRun().Matches(clean))
+        {
+            var digits = run.Value;
+            if (digits.Length is 4 or 5 && digits[^3] == '1')
+            {
+                return Check(int.Parse(digits[..^3]), int.Parse(digits[^2..]));
+            }
+        }
+
+        return null;
+    }
+
+    private static (int, int)? Check(int level, int cap) =>
+        Caps.Contains(cap) && level >= 1 && level <= cap ? (level, cap) : null;
+
+    public static int? OutOfFive(string text)
+    {
+        var match = FiveLevel().Match(text.Replace(" ", ""));
+        return match.Success ? int.Parse(match.Groups[1].Value) : null;
+    }
+
+    /// <summary>LIVE and GEKISO skill levels, each tied to its own heading by height on screen.</summary>
+    public static (int? Live, int? Gekiso) Skills(IReadOnlyList<TextLine> lines)
+    {
+        static string Key(string text) => NotLetters().Replace(text, "").ToUpperInvariant();
+        static bool IsSkill(string key) => key.EndsWith("SKILL") && key.Length <= 14;
+        var levels = lines.Select(line => (line, value: OutOfFive(line.Text))).Where(pair => pair.value is not null).ToArray();
+        int? Near(Func<string, bool> heading)
+        {
+            var title = lines.FirstOrDefault(line => heading(Key(line.Text)));
+            if (title is null)
+            {
+                return null;
+            }
+
+            var near = levels.Where(pair => Math.Abs(pair.line.MiddleY - title.MiddleY) < title.Height * 1.1)
+                .OrderBy(pair => Math.Abs(pair.line.MiddleY - title.MiddleY)).ToArray();
+            return near.Length == 0 ? null : near[0].value;
+        }
+
+        return (Near(key => IsSkill(key) && key.Contains("LIVE")), Near(key => IsSkill(key) && key.Contains("GEK")));
+    }
+
+    /// <summary>The number after "Rank", with an optional "/21"-style total that must match when it is readable.</summary>
+    public static int? Rank(string text, int most)
+    {
+        var match = RankNumber().Match(text);
+        return match.Success && int.Parse(match.Groups[1].Value) is var rank && rank >= 1 && rank <= most ? rank : null;
+    }
+
+    public static int[]? Powers(IReadOnlyList<TextLine> lines)
+    {
+        var numbers = lines.OrderBy(line => line.Y).Select(line => NotDigits().Replace(line.Text, "")).Where(text => text.Length is >= 3 and <= 6)
+            .Select(int.Parse).ToArray();
+        return numbers.Length == 3 ? numbers : null;
+    }
+
+    [GeneratedRegex(@"(?<!\d)(\d{1,2})\s*/\s*(\d{2})(?!\d)")] private static partial Regex SlashLevel();
+    [GeneratedRegex(@"RANK\s*(\d{1,2})(?:\s*/\s*\d{1,2})?\s*$", RegexOptions.IgnoreCase)] private static partial Regex RankNumber();
+    [GeneratedRegex(@"\d+")] private static partial Regex DigitRun();
+    [GeneratedRegex(@"(?<!\d)([1-5])[/|Il1]5$")] private static partial Regex FiveLevel();
+    [GeneratedRegex("[^A-Za-z]")] private static partial Regex NotLetters();
+    [GeneratedRegex(@"\D")] private static partial Regex NotDigits();
+}

@@ -1,0 +1,75 @@
+namespace JunnCardSync;
+
+/// <summary>A screen area in the 2664 x 1200 layout the positions were measured on.</summary>
+internal readonly record struct Area(double Left, double Top, double Right, double Bottom);
+
+/// <summary>A screenshot as BGRA pixels.</summary>
+internal sealed class ScreenImage(int width, int height, byte[] pixels)
+{
+    /// <summary>The original PNG, when this came from the phone.</summary>
+    public byte[]? Png { get; init; }
+    public int Width { get; } = width;
+    public int Height { get; } = height;
+    public byte[] Pixels { get; } = pixels.Length == width * height * 4 ? pixels : throw new ArgumentException("Pixel data does not match the size.");
+
+    public (byte B, byte G, byte R) At(int x, int y)
+    {
+        var offset = (Math.Clamp(y, 0, Height - 1) * Width + Math.Clamp(x, 0, Width - 1)) * 4;
+        return (Pixels[offset], Pixels[offset + 1], Pixels[offset + 2]);
+    }
+
+    /// <summary>Cuts out an area, enlarges it, and turns each pixel into one grey value with a border for the text reader.</summary>
+    public ScreenImage Prepare(Area area, double scale, Func<byte, byte, byte, byte> shade, int border = 40)
+    {
+        int width = Math.Max(1, (int)((area.Right - area.Left) * scale)), height = Math.Max(1, (int)((area.Bottom - area.Top) * scale));
+        int fullWidth = width + border * 2, fullHeight = height + border * 2;
+        var output = new byte[fullWidth * fullHeight * 4];
+        Array.Fill(output, (byte)255);
+        for (var y = 0; y < height; y++)
+        {
+            double sourceY = Math.Clamp(area.Top + (y + 0.5) / scale - 0.5, 0, Height - 1);
+            int y0 = (int)sourceY, y1 = Math.Min(Height - 1, y0 + 1);
+            var fy = sourceY - y0;
+            for (var x = 0; x < width; x++)
+            {
+                double sourceX = Math.Clamp(area.Left + (x + 0.5) / scale - 0.5, 0, Width - 1);
+                int x0 = (int)sourceX, x1 = Math.Min(Width - 1, x0 + 1);
+                var fx = sourceX - x0;
+                byte Mix(int channel)
+                {
+                    double Value(int px, int py) => Pixels[(py * Width + px) * 4 + channel];
+                    return (byte)Math.Round((Value(x0, y0) * (1 - fx) + Value(x1, y0) * fx) * (1 - fy) + (Value(x0, y1) * (1 - fx) + Value(x1, y1) * fx) * fy);
+                }
+
+                var grey = shade(Mix(2), Mix(1), Mix(0));
+                var offset = ((y + border) * fullWidth + x + border) * 4;
+                output[offset] = output[offset + 1] = output[offset + 2] = grey;
+            }
+        }
+
+        return new ScreenImage(fullWidth, fullHeight, output);
+    }
+
+    /// <summary>Average colour difference (0 to 255) between the same area of two screenshots.</summary>
+    public static double Difference(ScreenImage first, ScreenImage second, Area area)
+    {
+        if (first.Width != second.Width || first.Height != second.Height)
+        {
+            return 255;
+        }
+
+        long total = 0, count = 0;
+        for (var y = Math.Max(0, (int)area.Top); y < Math.Min(first.Height, (int)area.Bottom); y += 2)
+        {
+            for (var x = Math.Max(0, (int)area.Left); x < Math.Min(first.Width, (int)area.Right); x += 2)
+            {
+                var a = first.At(x, y);
+                var b = second.At(x, y);
+                total += Math.Abs(a.B - b.B) + Math.Abs(a.G - b.G) + Math.Abs(a.R - b.R);
+                count += 3;
+            }
+        }
+
+        return count == 0 ? 0 : (double)total / count;
+    }
+}

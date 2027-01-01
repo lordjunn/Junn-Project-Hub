@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The Windows version in the target gives access to the built-in, offline text recognition. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>JunnCardSync</AssemblyName>
+    <RootNamespace>JunnCardSync</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <EmbeddedResource Include="review.html" LogicalName="review.html" />
+    <InternalsVisibleTo Include="CardSync.Tests" />
+  </ItemGroup>
+</Project>

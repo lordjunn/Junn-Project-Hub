@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check your cards · Card Sync</title>
+<style>
+	:root { --bg: #17151d; --raised: #211e2a; --line: #393442; --text: #f4f0fb; --muted: #c3bdce; --accent: #b8a8ff; --warn: #ffcf7a; --good: #9be0b0; color-scheme: dark; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 1.25rem; background: var(--bg); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
+	main { max-width: 76rem; margin: 0 auto; padding-bottom: 6rem; }
+	h1 { margin: 0 0 .3rem; font-size: 1.8rem; } h2 { margin: 2rem 0 .7rem; font-size: 1.25rem; }
+	p { margin: 0 0 .8rem; color: var(--muted); max-width: 46rem; }
+	input, select, button { font: inherit; color: var(--text); background: #16131c; border: 1px solid #665b87; border-radius: .5rem; padding: .35rem .5rem; }
+	button { cursor: pointer; background: #3f3567; } button:hover { background: #51458a; }
+	:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+	label { display: grid; gap: .2rem; font-size: .82rem; color: var(--muted); }
+	label.line { display: flex; align-items: center; gap: .45rem; }
+	.row { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
+	.cards { display: grid; gap: .8rem; }
+	.card { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 1rem; padding: .8rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--raised); }
+	.card.check { border-color: var(--warn); } .card.skipped .fields > :not(.skip) { opacity: .4; }
+	.card img { width: 100%; aspect-ratio: 2664 / 1200; object-fit: contain; border-radius: .5rem; background: #000; }
+	.fields { display: grid; gap: .6rem; align-content: start; } .fields select { width: 100%; }
+	.numbers input { width: 4.6rem; }
+	.note { margin: 0; color: var(--warn); font-size: .9rem; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .6rem; } .grid label { grid-template-columns: 1fr 4.6rem; align-items: center; }
+	#bar { position: fixed; inset: auto 0 0; padding: .8rem 1.25rem; border-top: 1px solid var(--line); background: var(--raised); }
+	#bar > div { max-width: 76rem; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+	#message { white-space: pre-line; max-height: 9rem; overflow: auto; flex: 1 1 20rem; } .good { color: var(--good); } .bad { color: var(--warn); }
+	[hidden] { display: none !important; }
+	@media (max-width: 48rem) { .card { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+	<h1>Check your cards</h1>
+	<p>Compare each picture with the values beside it and fix anything wrong. An empty box is left out of the file. This page runs on your PC only.</p>
+	<div class="row">
+		<label>Player ID (11 digits)<input id="player" inputmode="numeric" maxlength="11" autocomplete="off"></label>
+		<label>T.G.W card level<input id="tgw" type="number" min="1" max="21"></label>
+		<label class="line"><input id="only" type="checkbox"> Show only cards to check</label>
+	</div>
+	<h2>Compare with an older export</h2>
+	<p>Optional. Choose an account JSON to see which cards this run missed or added. The file is only compared, not saved.</p>
+	<input id="old" type="file" accept=".json,application/json" aria-label="Older account JSON">
+	<div id="compare" role="status"></div>
+	<section id="members"><h2></h2><div class="cards"></div></section>
+	<section id="snapshots"><h2></h2><div class="cards"></div></section>
+	<section id="ranks"><h2>Character ranks</h2><div class="grid"></div></section>
+	<section id="bonds"><h2>Bond ranks</h2><div class="grid"></div></section>
+</main>
+<div id="bar"><div><button id="save">Save JSON for Haneoka</button><div id="message" role="status"></div></div></div>
+<script>
+const key = new URLSearchParams(location.search).get('key');
+const at = (path, query = {}) => path + '?' + new URLSearchParams({ key, ...query });
+const $ = (id) => document.getElementById(id);
+const make = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
+const number = (input) => (input.value.trim() === '' ? null : Number(input.value));
+const KINDS = ['Member', 'Snapshot'];
+let data, rows = [], rankInputs = [], bondInputs = [];
+
+function box(label, value, max) {
+	const input = make('input', { type: 'number', min: 1, max, value: value ?? '' });
+	return [make('label', {}, label, input), input];
+}
+
+function card(reading) {
+	const member = reading.kind === 0;
+	const picker = make('select');
+	picker.append(make('option', { value: '', textContent: 'Choose a card' }));
+	for (const item of data.cards.filter((entry) => entry.kind === reading.kind).sort((a, b) => a.name.localeCompare(b.name) || a.title.localeCompare(b.title)))
+		picker.append(make('option', { value: item.id, textContent: `${item.name} · ${item.title}` }));
+	picker.value = reading.cardId ?? '';
+	const [levelLabel, level] = box('Level', reading.level, 90);
+	const [trainingLabel, training] = box('Training', reading.training, 5);
+	const [rankLabel, rank] = box(member ? 'Awakening' : 'Limit break', reading.rank, 5);
+	const [liveLabel, live] = box('LIVE skill', reading.liveSkill, 5);
+	const [gekisoLabel, gekiso] = box('GEKISO skill', reading.gekisoSkill, 5);
+	const skip = make('input', { type: 'checkbox', checked: reading.skip });
+	const name = `${member ? 'Member' : 'Snapshot'} ${reading.index + 1}`;
+	const node = make('article', { className: 'card' + (reading.notes.length ? ' check' : '') },
+		make('img', { loading: 'lazy', src: at('/image', { kind: KINDS[reading.kind], index: reading.index }), alt: `Screenshot of ${name}` }),
+		make('div', { className: 'fields' },
+			make('label', {}, name, picker),
+			make('div', { className: 'row numbers' }, levelLabel, ...(member ? [trainingLabel] : []), rankLabel, ...(member ? [liveLabel, gekisoLabel] : [])),
+			...reading.notes.map((text) => make('p', { className: 'note', textContent: text })),
+			make('label', { className: 'line skip' }, skip, 'Leave this card out')));
+	const dim = () => node.classList.toggle('skipped', skip.checked);
+	skip.addEventListener('change', dim); dim();
+	rows.push({ node, flagged: reading.notes.length > 0, read: () => ({ kind: reading.kind, index: reading.index, cardId: picker.value === '' ? null : Number(picker.value), level: number(level), training: member ? number(training) : null, rank: number(rank), liveSkill: member ? number(live) : null, gekisoSkill: member ? number(gekiso) : null, skip: skip.checked }) });
+	return node;
+}
+
+function ranks(section, items, values, list) {
+	$(section).hidden = items.length === 0;
+	for (const [id, label] of items) {
+		const input = make('input', { type: 'number', min: 1, max: 50, value: values[id] ?? '' });
+		list.push([id, input]);
+		$(section).querySelector('.grid').append(make('label', {}, label, input));
+	}
+}
+
+const filled = (list) => Object.fromEntries(list.filter(([, input]) => number(input) !== null).map(([id, input]) => [id, number(input)]));
+
+function say(text, good) { $('message').textContent = text; $('message').className = good ? 'good' : 'bad'; }
+
+async function load() {
+	data = await (await fetch(at('/data'))).json();
+	$('tgw').value = data.bonuses.tgwRank ?? '';
+	for (const [id, kind, label] of [['members', 0, 'Member cards'], ['snapshots', 1, 'Snapshots']]) {
+		const readings = data.readings.filter((reading) => reading.kind === kind);
+		$(id).hidden = readings.length === 0;
+		$(id).querySelector('h2').textContent = `${label}: ${readings.length}, ${readings.filter((reading) => reading.notes.length).length} to check`;
+		$(id).querySelector('.cards').append(...readings.map(card));
+	}
+	const names = Object.fromEntries(data.characters.map((person) => [person.id, person.name]));
+	const pairs = data.bonds.slice().sort((a, b) => a.id - b.id);
+	const inBonds = new Set(pairs.flatMap((bond) => [bond.first, bond.second]));
+	ranks('ranks', data.characters.filter((person) => inBonds.has(person.id)).sort((a, b) => a.id - b.id).map((person) => [person.id, person.name]), data.bonuses.characterRanks, rankInputs);
+	ranks('bonds', Object.keys(data.bonuses.bondRanks).length ? pairs.map((bond) => [bond.id, `${names[bond.first]} & ${names[bond.second]}`]) : [], data.bonuses.bondRanks, bondInputs);
+}
+
+$('only').addEventListener('change', () => rows.forEach((row) => { row.node.hidden = $('only').checked && !row.flagged; }));
+
+$('old').addEventListener('change', async () => {
+	const file = $('old').files[0];
+	if (!file) return;
+	const out = $('compare'); out.replaceChildren();
+	const reply = await (await fetch(at('/compare'), { method: 'POST', body: await file.text() })).json();
+	if (!reply.ok) { out.append(make('p', { className: 'note', textContent: 'That file could not be read as an account JSON.' })); return; }
+	for (const part of reply.parts.filter((entry) => entry.compared)) {
+		const label = part.kind === 0 ? 'Member cards' : 'Snapshots';
+		out.append(make('p', { textContent: `${label} missed by this run: ${part.missed.join(', ') || 'none'}` }), make('p', { textContent: `${label} new since that file: ${part.added.join(', ') || 'none'}` }));
+	}
+});
+
+$('save').addEventListener('click', async () => {
+	$('save').disabled = true;
+	try {
+		const reply = await (await fetch(at('/save'), { method: 'POST', body: JSON.stringify({ playerId: $('player').value.trim(), tgwRank: number($('tgw')), characterRanks: filled(rankInputs), bondRanks: filled(bondInputs), cards: rows.map((row) => row.read()) }) })).json();
+		say(reply.saved ? `Saved: ${reply.path}\nIn Haneoka's Team Builder, choose Import, then Import JSON.` : reply.problems.join('\n'), reply.saved);
+	} catch { say('Could not save. Check that Card Sync is still running and that every box holds a whole number.', false); }
+	$('save').disabled = false;
+});
+
+load().catch(() => say('Could not load the cards. Check that Card Sync is still running.', false));
+</script>
+</body>
+</html>
