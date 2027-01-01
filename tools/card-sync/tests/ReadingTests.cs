@@ -42,9 +42,47 @@ public class ReadingTests
     [InlineData("Bond Rank 19", 50, 19)]
     [InlineData("RANK 7/21", 21, 7)]
     [InlineData("RANK 7121", 21, null)]
+    [InlineData("Bond Rank l9", 50, 19)]
+    [InlineData("Bond Rank 2 1", 50, 21)]
+    [InlineData("Bond Rank Il", 50, 11)]
+    [InlineData("Bond Rank Taki", 50, null)]
     [InlineData("Bond Rank 60", 50, null)]
     [InlineData("RANK", 50, null)]
     public void ReadsRanks(string text, int most, int? rank) => Assert.Equal(rank, TextParsing.Rank(text, most));
+
+    [Theory]
+    [InlineData("777", 7)]
+    [InlineData("1 l I", 1)]
+    [InlineData("191919", 19)]
+    [InlineData("77", null)]
+    [InlineData("717", null)]
+    [InlineData("606060", null)]
+    public void ANumberShownThreeTimesMustAgree(string text, int? number) => Assert.Equal(number, TextParsing.RepeatedNumber(text, 50));
+
+    [Theory]
+    [InlineData(1, 31)]
+    [InlineData(11, 31, 31)]
+    [InlineData(null, 54)]
+    [InlineData(null, 31, 54)]
+    [InlineData(null, 31, 31, 31)]
+    [InlineData(null)]
+    public void OnlyNarrowShapesAreOnes(int? number, params int[] widths)
+    {
+        var pixels = new byte[170 * 114 * 4];
+        Array.Fill(pixels, (byte)255);
+        var x = 10;
+        foreach (var width in widths)
+        {
+            for (var y = 4; y < 94; y++)
+            {
+                Array.Fill(pixels, (byte)0, (y * 170 + x) * 4, width * 4);
+            }
+
+            x += width + 8;
+        }
+
+        Assert.Equal(number, ScreenReader.Ones(new(170, 114, pixels)));
+    }
 
     [Fact]
     public void ReadsBothSkillLevelsFromTheirOwnHeadings() => Assert.Equal((2, 3), TextParsing.Skills(GoodSkills));

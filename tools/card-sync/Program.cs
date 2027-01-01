@@ -1,12 +1,10 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
 
 namespace JunnCardSync;
 
 internal static class Program
 {
     private const string HaneokaUrl = "https://haneoka.org/en/team-builder/?tab=box&fromTask=build";
-    private const int MaxSwipes = 70;
 
     private static async Task<int> Main()
     {
@@ -43,7 +41,9 @@ internal static class Program
             Console.WriteLine($"{catalog.Cards.Count(card => card.Kind == CardKind.Member)} member cards and {catalog.Cards.Count(card => card.Kind == CardKind.Snapshot)} snapshots exist on this server.");
             Console.WriteLine("The game's text must be in English. Turn on Do Not Disturb so notifications do not cover the screen.");
 
-            var session = new Session(phone, catalog, CreateOutputDirectory());
+            var folder = CreateOutputDirectory();
+            Console.WriteLine($"Files will be saved in {folder}");
+            var session = new Session(phone, catalog, folder);
             session.Menu();
             return 0;
         }
@@ -170,7 +170,7 @@ internal static class Program
 
         private void Account(bool withBonds)
         {
-            Pause("Open Band > Character, tap any character so Character Details shows, then press Enter.");
+            Pause("Open Band > Character, so the five band tabs show, then press Enter.");
             RequireGame();
             WarnAboutShape();
             Console.WriteLine("Going through the characters. Leave the phone alone; press Q here to stop.");
@@ -185,7 +185,9 @@ internal static class Program
             var readings = _cards.Values.SelectMany(cards => cards.Readings).ToArray();
             using var server = new ReviewServer(catalog, readings, _bonuses, reading => File.ReadAllBytes(Path.Combine(folder, CardCollector.ImageName(reading))), folder);
             Console.WriteLine("Opening the correction page in your browser. It is only reachable from this PC.");
-            TryOpen(server.Start());
+            var address = server.Start();
+            Console.WriteLine($"If it does not open, use this address: {address}");
+            TryOpen(address);
             Pause("Save the file on that page, then press Enter here to close it.");
             if (server.Saved.IsCompletedSuccessfully)
             {
@@ -204,28 +206,18 @@ internal static class Program
 
         private void RecordList(string name)
         {
-            var screen = phone.Capture();
-            int x = screen.Width / 2, startY = (int)(screen.Height * 0.82), endY = (int)(screen.Height * 0.28);
-            Console.WriteLine("Recording the list. It stops after two unchanged screens; press Q here to stop early.");
+            Console.WriteLine("Recording the list. It stops at the end of the list; press Q here to stop early.");
             var recorder = Recorder(name);
             recorder.Start();
             try
             {
-                var previous = Hash(screen);
-                var unchanged = 0;
-                var swipe = 1;
-                for (; swipe <= MaxSwipes && unchanged < 2 && !StopPressed(); swipe++)
+                Console.WriteLine(new ListScroller(phone, Thread.Sleep).Scroll(StopPressed, recorder.KeepGoing) switch
                 {
-                    RequireGame();
-                    recorder.KeepGoing();
-                    phone.Swipe(x, startY, x, endY, 650);
-                    Thread.Sleep(1200);
-                    var current = Hash(phone.Capture());
-                    unchanged = current == previous ? unchanged + 1 : 0;
-                    previous = current;
-                }
-
-                Console.WriteLine(unchanged >= 2 ? "Reached the end of the list." : swipe > MaxSwipes ? $"WARNING: stopped at the {MaxSwipes}-swipe limit, so the end of the list may be missing." : "Stopped.");
+                    ScrollEnd.EndOfList => "Reached the end of the list.",
+                    ScrollEnd.SwipeLimit => $"WARNING: stopped at the {ListScroller.MaxSwipes}-swipe limit, so the end of the list may be missing.",
+                    ScrollEnd.GameLeft => "WARNING: stopped because the game was no longer in front, so the end of the list may be missing.",
+                    _ => "Stopped."
+                });
             }
             finally
             {
@@ -266,8 +258,6 @@ internal static class Program
         }
     }
 
-    private static string Hash(ScreenImage image) => Convert.ToHexString(SHA256.HashData(image.Pixels));
-
     private static int ChooseDevice(IReadOnlyList<string> serials)
     {
         Console.WriteLine("Connected phones:");
@@ -302,11 +292,20 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Keeps captures beside the app. Documents is avoided because OneDrive often uploads it, and these are account screenshots.
+    /// </summary>
     private static string CreateOutputDirectory()
     {
-        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        var root = string.IsNullOrWhiteSpace(documents) ? AppContext.BaseDirectory : documents;
-        return Directory.CreateDirectory(Path.Combine(root, "Junn Card Sync", DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"))).FullName;
+        var name = Path.Combine("Captures", DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
+        try
+        {
+            return Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, name)).FullName;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Junn Card Sync", name)).FullName;
+        }
     }
 
     private static void TryOpen(string target)

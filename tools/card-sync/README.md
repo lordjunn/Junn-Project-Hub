@@ -14,9 +14,11 @@ A Windows app that reads your BanG Dream! Our Notes cards from an Android phone'
 5. Choose **Check the results and save the JSON**. Fix anything marked on the page that opens, type your 11-digit player ID, and save.
 6. In Haneoka's Team Builder, choose **Import**, then **Import JSON**.
 
-Leave the phone alone while it works. Press `Q` in the app to stop.
+Leave the phone alone while it works. Press `Q` in the app to stop. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
 
-Files are saved in `Documents\Junn Card Sync`. They include screenshots of your account, so delete them when you no longer need them.
+If a character has a reward waiting (a red `!`), the game claims it by itself when the page opens. The app closes that message and tells you.
+
+Files are saved in a `Captures` folder beside the app. They include screenshots of your account, so keep the app out of OneDrive or other synced folders, and delete the files when you no longer need them.
 
 ## Limits
 

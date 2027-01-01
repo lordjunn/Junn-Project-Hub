@@ -50,6 +50,21 @@ internal sealed class ScreenImage(int width, int height, byte[] pixels)
         return new ScreenImage(fullWidth, fullHeight, output);
     }
 
+    /// <summary>The same picture side by side several times.</summary>
+    public ScreenImage Repeat(int times)
+    {
+        var output = new byte[Pixels.Length * times];
+        for (var y = 0; y < Height; y++)
+        {
+            for (var copy = 0; copy < times; copy++)
+            {
+                Array.Copy(Pixels, y * Width * 4, output, (y * times + copy) * Width * 4, Width * 4);
+            }
+        }
+
+        return new ScreenImage(Width * times, Height, output);
+    }
+
     /// <summary>Average colour difference (0 to 255) between the same area of two screenshots.</summary>
     public static double Difference(ScreenImage first, ScreenImage second, Area area)
     {

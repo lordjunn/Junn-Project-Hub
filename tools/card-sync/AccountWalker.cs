@@ -3,11 +3,13 @@ using System.Text;
 
 namespace JunnCardSync;
 
-internal sealed record BondPage(string Title, int? Rank, int? LeftRank, int? RightRank);
+internal sealed record BondPage(string Title, int? Rank);
 
 internal interface IAccountScreens
 {
     bool Shows(ScreenImage image, string header);
+    /// <summary>True for the "Claim Rewards" box that the game opens by itself when a character has a waiting reward.</summary>
+    bool IsRewardBox(ScreenImage image);
     string CharacterName(ScreenImage image);
     int? CharacterRank(ScreenImage image);
     /// <summary>Null when this is not a bond page.</summary>
@@ -20,15 +22,16 @@ internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens
     private static ScreenLayout At(ScreenImage image) => new(image.Width, image.Height);
 
     public bool Shows(ScreenImage image, string header) => reader.HasHeader(image, header);
+    public bool IsRewardBox(ScreenImage image) => ScreenReader.Similar(reader.ReadPlain(image, At(image).RewardTitle), "Claim Rewards");
     public string CharacterName(ScreenImage image) => reader.ReadPlain(image, At(image).CharacterName);
-    public int? CharacterRank(ScreenImage image) => reader.ReadRank(image, At(image).CharacterRank, MostRank);
-    public int? TgwRank(ScreenImage image) => reader.ReadRank(image, At(image).TgwRank, MostTgw);
+    public int? CharacterRank(ScreenImage image) => reader.ReadRank(image, At(image).CharacterRank, At(image).CharacterNumber, MostRank);
+    public int? TgwRank(ScreenImage image) => reader.ReadRank(image, At(image).TgwRank, null, MostTgw);
 
     public BondPage? Bond(ScreenImage image)
     {
         var title = reader.ReadWhite(image, At(image).BondTitle);
         return title.Contains('&')
-            ? new(title, reader.ReadRank(image, At(image).BondRank, MostRank), reader.ReadRank(image, At(image).BondLeftRank, MostRank), reader.ReadRank(image, At(image).BondRightRank, MostRank))
+            ? new(title, reader.ReadRank(image, At(image).BondRank, At(image).BondNumber, MostRank))
             : null;
     }
 }
@@ -36,55 +39,85 @@ internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens
 internal sealed record AccountResult(bool Finished, string Message);
 
 /// <summary>
-/// Visits every character from the Character Details screen and, when asked, each bond once. It checks which
-/// screen is showing before every tap and never presses reward, story or shop buttons.
+/// Starts on the Character screen, goes through the band tabs, and visits every character. The next arrow only
+/// loops within one band. When asked, it also opens each bond once. It checks which screen is showing before
+/// every tap and never presses reward, story or shop buttons.
 /// </summary>
 internal sealed class AccountWalker(IPhone phone, IAccountScreens screens, Catalog catalog, Action<TimeSpan> wait)
 {
-    public const string DetailsHeader = "Character Details", BondsHeader = "Select Bond";
+    public const string ListHeader = "Character", DetailsHeader = "Character Details", BondsHeader = "Select Bond";
+    private const int MostInBand = 12;
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(1.8), Retry = TimeSpan.FromSeconds(2);
 
     public AccountResult Run(bool withBonds, AccountBonuses bonuses, Func<bool> stop, Action<string> log)
     {
+        if (WaitFor(ListHeader) is not { } page)
+        {
+            return new(false, $"The {ListHeader} screen did not show.");
+        }
+
+        var layout = new ScreenLayout(page.Width, page.Height);
         var visited = new HashSet<int>();
-        int? first = null;
-        for (var step = 0; step < 60; step++)
+        for (var tab = 0; tab < layout.BandTabs.Length; tab++)
+        {
+            Tap(layout.BandTabs[tab]);
+            if (WaitFor(ListHeader) is null)
+            {
+                return new(false, $"The {ListHeader} screen did not show.");
+            }
+
+            Tap(layout.FirstPortrait);
+            if (Band(layout, withBonds, bonuses, visited, stop, log) is { } problem)
+            {
+                return new(false, problem);
+            }
+
+            log($"Band {tab + 1} of {layout.BandTabs.Length} done.");
+            Tap(layout.Back);
+            if (WaitFor(ListHeader) is null)
+            {
+                return new(false, $"The {ListHeader} screen did not show.");
+            }
+        }
+
+        return new(true, $"Done: {visited.Count} characters, {bonuses.BondRanks.Count} bonds.");
+    }
+
+    /// <summary>Goes through one band and ends on its Character Details screen. Returns a message if it had to stop.</summary>
+    private string? Band(ScreenLayout layout, bool withBonds, AccountBonuses bonuses, HashSet<int> visited, Func<bool> stop, Action<string> log)
+    {
+        for (var step = 0; step < MostInBand; step++)
         {
             if (stop())
             {
-                return new(false, "Stopped.");
+                return "Stopped.";
             }
 
-            if (WaitFor(DetailsHeader) is not { } page)
+            if (WaitForDetails(layout, log) is not { } page)
             {
-                return new(false, $"The {DetailsHeader} screen did not show.");
+                return $"The {DetailsHeader} screen did not show.";
             }
 
-            var layout = new ScreenLayout(page.Width, page.Height);
             var name = screens.CharacterName(page);
             if (FindCharacter(name, catalog.Characters) is { } character)
             {
-                if (character.Id == first)
+                if (!visited.Add(character.Id))
                 {
-                    return new(true, $"Back at {character.Name}: {visited.Count} characters, {bonuses.BondRanks.Count} bonds.");
+                    return null;
                 }
 
-                first ??= character.Id;
-                if (visited.Add(character.Id))
+                if (screens.CharacterRank(page) is { } rank)
                 {
-                    if (screens.CharacterRank(page) is { } rank)
-                    {
-                        bonuses.CharacterRanks[character.Id] = rank;
-                    }
-                    else
-                    {
-                        log($"{character.Name}: rank not read.");
-                    }
+                    bonuses.CharacterRanks[character.Id] = rank;
+                }
+                else
+                {
+                    log($"{character.Name}: rank not read.");
+                }
 
-                    if (withBonds && !ReadBonds(character, layout, bonuses, stop, log))
-                    {
-                        return new(false, stop() ? "Stopped." : "The bond screens did not behave as expected, so the run stopped.");
-                    }
+                if (withBonds && !ReadBonds(character, layout, bonuses, stop, log))
+                {
+                    return stop() ? "Stopped." : "The bond screens did not behave as expected, so the run stopped.";
                 }
             }
             else
@@ -92,11 +125,16 @@ internal sealed class AccountWalker(IPhone phone, IAccountScreens screens, Catal
                 log($"Character name not recognised: \"{name}\".");
             }
 
-            phone.Tap(layout.NextCharacter.X, layout.NextCharacter.Y);
-            wait(Settle);
+            Tap(layout.NextCharacter);
         }
 
-        return new(false, "The characters did not loop back to the first one.");
+        return "The characters did not loop back to the first one.";
+    }
+
+    private void Tap((int X, int Y) place)
+    {
+        phone.Tap(place.X, place.Y);
+        wait(Settle);
     }
 
     private bool ReadBonds(Character character, ScreenLayout layout, AccountBonuses bonuses, Func<bool> stop, Action<string> log)
@@ -107,8 +145,7 @@ internal sealed class AccountWalker(IPhone phone, IAccountScreens screens, Catal
             return true;
         }
 
-        phone.Tap(layout.BondsButton.X, layout.BondsButton.Y);
-        wait(Settle);
+        Tap(layout.BondsButton);
         if (WaitFor(BondsHeader) is null)
         {
             return false;
@@ -126,8 +163,7 @@ internal sealed class AccountWalker(IPhone phone, IAccountScreens screens, Catal
                 return false;
             }
 
-            phone.Tap(layout.BondHeads[head].X, layout.BondHeads[head].Y);
-            wait(Settle);
+            Tap(layout.BondHeads[head]);
             if (WaitForBond() is not { } page)
             {
                 return false;
@@ -136,29 +172,51 @@ internal sealed class AccountWalker(IPhone phone, IAccountScreens screens, Catal
             // The title says who this is, so a changed head order cannot put a rank on the wrong pair.
             var partner = FindPartner(page.Title, character, own, catalog.Characters);
             var bond = own.FirstOrDefault(candidate => partner is not null && candidate.PartnerOf(character.Id) == partner.Id);
-            if (bond is null || page.Rank is null)
+            if (bond is null)
             {
-                log($"Bond not read: \"{page.Title}\".");
+                log($"Bond names not recognised: \"{page.Title}\".");
+            }
+            else if (page.Rank is null)
+            {
+                log($"Bond rank not read: {page.Title}.");
             }
             else
             {
                 bonuses.BondRanks[bond.Id] = page.Rank.Value;
             }
 
-            phone.Tap(layout.BondOk.X, layout.BondOk.Y);
-            wait(Settle);
+            Tap(layout.BondOk);
             if (WaitFor(BondsHeader) is null)
             {
                 return false;
             }
         }
 
-        phone.Tap(layout.Back.X, layout.Back.Y);
-        wait(Settle);
+        Tap(layout.Back);
         return true;
     }
 
     private ScreenImage? WaitFor(string header) => Poll(image => screens.Shows(image, header) ? image : null);
+
+    /// <summary>
+    /// Opening a character can make the game claim a waiting reward by itself. Only that box is closed, and only here.
+    /// </summary>
+    private ScreenImage? WaitForDetails(ScreenLayout layout, Action<string> log) => Poll(image =>
+    {
+        if (screens.Shows(image, DetailsHeader))
+        {
+            return image;
+        }
+
+        if (screens.IsRewardBox(image))
+        {
+            log("The game claimed a waiting character reward when the page opened. Closing its message.");
+            Tap(layout.RewardClose);
+        }
+
+        return null;
+    });
+
     private BondPage? WaitForBond() => Poll(screens.Bond);
 
     private T? Poll<T>(Func<ScreenImage, T?> read) where T : class
@@ -185,18 +243,21 @@ internal sealed class AccountWalker(IPhone phone, IAccountScreens screens, Catal
     /// <summary>Bond titles use one short name per character, such as "Anon &amp; Taki".</summary>
     internal static Character? FindPartner(string title, Character self, IReadOnlyList<Bond> bonds, IReadOnlyList<Character> characters)
     {
-        var sides = title.Split('&').Select(Plain).Where(side => side.Length > 0).ToArray();
+        var sides = title.Split('&').Select(LookAlike).Where(side => side.Length > 0).ToArray();
         if (sides.Length != 2)
         {
             return null;
         }
 
         static bool Names(string side, Character character) =>
-            character.Name.Split([' ', '/'], StringSplitOptions.RemoveEmptyEntries).Select(Plain).Any(part => Distance(side, part) <= part.Length / 5);
+            character.Name.Split([' ', '/'], StringSplitOptions.RemoveEmptyEntries).Select(LookAlike).Any(part => Distance(side, part) <= part.Length / 5);
         var other = Names(sides[0], self) ? sides[1] : Names(sides[1], self) ? sides[0] : null;
         var found = other is null ? [] : characters.Where(character => bonds.Any(bond => bond.PartnerOf(self.Id) == character.Id) && Names(other, character)).ToArray();
         return found.Length == 1 ? found[0] : null;
     }
+
+    /// <summary>Gives letters that are often confused the same spelling, for example "Umiri" and "IJrnirj".</summary>
+    private static string LookAlike(string text) => Plain(text).Replace("ij", "u").Replace("rn", "m").Replace('j', 'i').Replace('l', 'i');
 
     private static string Plain(string text) =>
         string.Concat(text.Normalize(NormalizationForm.FormD).Where(letter => char.GetUnicodeCategory(letter) != UnicodeCategory.NonSpacingMark && char.IsLetter(letter))).ToLowerInvariant();

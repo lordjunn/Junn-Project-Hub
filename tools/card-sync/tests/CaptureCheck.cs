@@ -48,14 +48,26 @@ public class CaptureCheck(ITestOutputHelper output)
         if (string.IsNullOrEmpty(root)) return;
         var reader = new ScreenReader(new WindowsText());
         var lines = new List<string>();
-        foreach (var file in new[] { "15-char-detail", "21-nextchar", "16-bonds", "17-bond-pair", "23-pair", "31-now" })
+        foreach (var file in new[] { "15-char-detail", "21-nextchar", "16-bonds", "17-bond-pair", "23-pair", "31-now", "46-band4" })
         {
             var image = WindowsText.Decode(File.ReadAllBytes(Path.Combine(root, file + ".png")));
             var at = new ScreenLayout(image.Width, image.Height);
-            foreach (var (name, area) in new[] { ("header", at.Header), ("tgw", at.TgwRank), ("name", at.CharacterName), ("crank", at.CharacterRank), ("btitle", at.BondTitle), ("brank", at.BondRank), ("left", at.BondLeftRank), ("right", at.BondRightRank) })
+            foreach (var (name, area) in new[] { ("reward", at.RewardTitle), ("header", at.Header), ("tgw", at.TgwRank), ("name", at.CharacterName), ("crank", at.CharacterRank), ("btitle", at.BondTitle), ("brank", at.BondRank) })
             {
                 lines.Add($"{file}\t{name}\twhite [{reader.ReadWhite(image, area)}]\tplain [{reader.ReadPlain(image, area)}]");
             }
+        }
+
+        var screens = new AccountScreens(reader);
+        foreach (var file in Directory.Exists(Path.Combine(root, "bonds")) ? Directory.GetFiles(Path.Combine(root, "bonds"), "*.png").Order().ToArray() : [])
+        {
+            var page = screens.Bond(WindowsText.Decode(File.ReadAllBytes(file)));
+            lines.Add($"{Path.GetFileNameWithoutExtension(file)}\tbond\t{page?.Title}\t{page?.Rank}");
+        }
+
+        foreach (var file in new[] { "15-char-detail", "21-nextchar" })
+        {
+            lines.Add($"{file}\tcharacter rank\t{screens.CharacterRank(WindowsText.Decode(File.ReadAllBytes(Path.Combine(root, file + ".png"))))}");
         }
 
         File.WriteAllLines(Path.Combine(root, "account-readings.tsv"), lines);

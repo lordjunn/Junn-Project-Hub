@@ -69,8 +69,30 @@ internal static partial class TextParsing
     public static int? Rank(string text, int most)
     {
         var match = RankNumber().Match(text);
-        return match.Success && int.Parse(match.Groups[1].Value) is var rank && rank >= 1 && rank <= most ? rank : null;
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        return int.TryParse(Digits(match.Groups[1].Value), out var rank) && rank >= 1 && rank <= most ? rank : null;
     }
+
+    /// <summary>A number that was shown three times in a row, such as "191919". All three must agree.</summary>
+    public static int? RepeatedNumber(string text, int most)
+    {
+        var digits = Digits(text);
+        if (digits.Length is not (3 or 6) || !digits.All(char.IsAsciiDigit))
+        {
+            return null;
+        }
+
+        var size = digits.Length / 3;
+        var one = digits[..size];
+        return digits == one + one + one && int.Parse(one) is var number && number >= 1 && number <= most ? number : null;
+    }
+
+    private static string Digits(string text) => text.Replace(" ", "").Replace('l', '1').Replace('I', '1').Replace('|', '1')
+        .Replace('O', '0').Replace('o', '0').Replace('S', '5').Replace('Z', '2');
 
     public static int[]? Powers(IReadOnlyList<TextLine> lines)
     {
@@ -80,7 +102,7 @@ internal static partial class TextParsing
     }
 
     [GeneratedRegex(@"(?<!\d)(\d{1,2})\s*/\s*(\d{2})(?!\d)")] private static partial Regex SlashLevel();
-    [GeneratedRegex(@"RANK\s*(\d{1,2})(?:\s*/\s*\d{1,2})?\s*$", RegexOptions.IgnoreCase)] private static partial Regex RankNumber();
+    [GeneratedRegex(@"[Rr][Aa][Nn][Kk]\s*([\dlI|OoSZ](?:\s?[\dlI|OoSZ])?)(?:\s*/\s*\d{1,2})?\s*$")] private static partial Regex RankNumber();
     [GeneratedRegex(@"\d+")] private static partial Regex DigitRun();
     [GeneratedRegex(@"(?<!\d)([1-5])[/|Il1]5$")] private static partial Regex FiveLevel();
     [GeneratedRegex("[^A-Za-z]")] private static partial Regex NotLetters();

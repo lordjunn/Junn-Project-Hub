@@ -33,6 +33,10 @@ The only network requests are for Haneoka's public card lists. They carry no acc
 - **Awakening:** counted from the lit petals of the star.
 - **Skills:** each level is tied to its own heading. When a long leader skill hides GEKISO, the skill box is scrolled once.
 - **EXP:** Haneoka keeps the higher EXP when merging, so the JSON holds the EXP that the level starts at, not the level itself.
+- **Characters:** the next arrow loops within one band, so the app goes through the five band tabs. Opening a character can make the game claim a waiting reward by itself; the app closes only that box and says so.
+- **Single digits:** Windows' text recognition skips a digit that stands alone, so such a number is shown to it three times in a row, and a lone 1 is recognised by its narrow shape.
+- **List end:** card badges glow while the list is still, so small changes are ignored when looking for the end.
+- **Files:** captures are saved beside the app, not in Documents, because OneDrive often uploads that folder.
 - **Bonds:** heads are visited in character order and each pair is opened once. The page title decides which pair a rank belongs to.
 - **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot beside its values. Unread values stay empty and are left out of the file.
 - **Recording parts:** Android stops a recording at 180 seconds. Long captures are split at about 140 seconds, and a part that ended early is named `-incomplete` and reported.
@@ -62,20 +66,19 @@ The format needs the 11-digit player ID. The user types it on the correction pag
 
 Built on 2027-01-01. No release has been published.
 
-Checked:
+Tried on one phone, an HONOR 200 (2664 x 1200), Global server, game text in English:
 
-- The reading code was run on screenshots of 163 cards from one HONOR 200 (2664 x 1200). All were matched to the right card. Compared with an older account export, no value was lower and no card was missing. Three members need the skill-box scroll for their GEKISO level, and one snapshot with a partly Japanese title is flagged for checking.
-- "All cards" looping and waiting out notification banners were tried on that phone with a test script that follows the same rules.
-- T.G.W card level, character rank and bond pages were read correctly from saved screenshots.
-- The correction page was used in a browser, and it saved a file in the documented format.
+- The app went through 77 member cards and 86 snapshots twice and stopped at the first card each time. One snapshot with a partly Japanese title was flagged for checking; no other card was.
+- The saved JSON was compared with an older account export: no card was missing, and no level, skill, character rank or bond rank was lower.
+- The skill-box scroll read the GEKISO level of the three members with long leader skills.
+- Videos were saved at full resolution in parts of up to 146 seconds.
+- T.G.W card level, all 25 character ranks and 48 of 50 bonds were read in one run. The two missed bonds had misread names. That is fixed, and the fix reads the same pages correctly from screenshots, but the bond run has not been repeated since.
+- Closing the game's own reward box was done by a test script and by automated tests, not yet by the app itself.
+- The correction page was used in a browser and saved a file in the documented format.
 
 Not tried yet:
 
-- the finished app driving a phone from start to finish
-- the skill-box scroll for long leader skills
-- the full bond run
-- screen recording, splitting it into parts, and importing those parts in Haneoka
-- importing the JSON in Haneoka
+- importing the JSON or the videos in Haneoka
 - any other phone or tablet, or the Japan server
 
 ## Reference

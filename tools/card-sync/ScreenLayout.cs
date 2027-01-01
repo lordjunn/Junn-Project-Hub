@@ -29,14 +29,22 @@ internal sealed class ScreenLayout(int width, int height)
     public Area TgwRank => Centre(840, 115, 1120, 245);
     public Area CharacterName => Right(1570, 175, 2230, 250);
     public Area CharacterRank => Right(1580, 335, 1730, 480);
-    public Area BondTitle => Centre(1060, 222, 1706, 290);
+    /// <summary>Tall enough for a title that wraps onto a second line.</summary>
+    public Area BondTitle => Centre(1060, 205, 1706, 308);
     public Area BondRank => Centre(1300, 340, 1470, 515);
-    public Area BondLeftRank => Centre(1040, 845, 1200, 990);
-    public Area BondRightRank => Centre(1565, 845, 1725, 990);
+    /// <summary>Only the number below the "Bond Rank" label.</summary>
+    public Area BondNumber => Centre(1300, 398, 1470, 512);
+    /// <summary>Only the number below the "RANK" label.</summary>
+    public Area CharacterNumber => Right(1612, 402, 1730, 472);
     public (int X, int Y) NextCharacter => Point(2588, 560);
     public (int X, int Y) BondsButton => Point(1771, 981);
     public (int X, int Y) BondOk => CentrePoint(1616, 1101);
     public (int X, int Y) Back => ((int)(197 * _scale), (int)(67 * _scale));
+    /// <summary>The five band tabs on the Character screen.</summary>
+    public (int X, int Y)[] BandTabs => [.. new double[] { 254, 389, 521, 655, 789 }.Select(y => ((int)(340 * _scale), (int)(y * _scale)))];
+    public Area RewardTitle => Centre(1100, 165, 1680, 240);
+    public (int X, int Y) RewardClose => CentrePoint(1384, 952);
+    public (int X, int Y) FirstPortrait => CentrePoint(955, 560);
     /// <summary>The four heads on the bond page, in the order the game fills them: partners by character number.</summary>
     public (int X, int Y)[] BondHeads => [CentrePoint(1106, 566), CentrePoint(1239, 939), CentrePoint(1921, 822), CentrePoint(1915, 383)];
 
