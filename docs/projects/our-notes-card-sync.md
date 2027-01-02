@@ -1,6 +1,6 @@
 # BanG Dream! Our Notes Card Sync
 
-This is the second project in [Junn Project Hub](../../README.md). It is a Windows app that reads your member cards, snapshots and account bonuses from an Android phone's screen over USB debugging, lets you correct them, and writes a JSON file for Haneoka. It can also record videos for Haneoka's own importer.
+This is the second project in [Junn Project Hub](../../README.md). It is a Windows app that reads your member cards, snapshots and account bonuses from an Android phone's screen over USB debugging, lets you correct them, and writes a JSON file for Haneoka. It can also record videos for Haneoka's own importer, but that importer takes only [part of the data](#videos-in-haneoka). Use the JSON.
 
 Since Our Notes 1.3.1 the game save sits in app-private storage, so StarMoe Box needs root to export it (<https://bdon.moe/en/account/box/guide>). Card Sync stays screen-only and does not use that route.
 
@@ -29,7 +29,7 @@ One thing happens without a button: if a character has a red `!`, the game claim
 
 **What stays on your PC**
 
-Everything it captures: screenshots, videos and the JSON, which has your player ID in it. They are in the `Captures` folder beside the app. Do not share that folder. The correction page also runs on your PC only. Your data goes to Haneoka only when you paste it there yourself.
+Everything it captures: screenshots, videos and the JSON, which has your player ID in it. They are in the `Captures` folder beside the app. Do not share that folder. Card Sync's own pages also run on your PC only. Your data goes to Haneoka only when you paste it there yourself.
 
 The only things it downloads are Haneoka's public card lists and pictures, and those requests carry no account data.
 
@@ -51,8 +51,8 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 
 | Data | How | Goes to Haneoka through |
 |---|---|---|
-| Member: card, level, training, awakening, LIVE skill, GEKISO skill | Member Details, card by card | JSON or video |
-| Snapshot: card, level, limit break | Snapshot Details, card by card | JSON or video |
+| Member: card, level, training, awakening, LIVE skill, GEKISO skill | Member Details, card by card | JSON. A list video gives only the card, level and awakening |
+| Snapshot: card, level, limit break | Snapshot Details, card by card | JSON, or a list video |
 | Player ID | Profile | JSON |
 | T.G.W card level | Shop > T.G.W card | JSON |
 | Band items, such as Tomori's Mic | Band > Band Enhance, one page per band | JSON |
@@ -63,7 +63,7 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 
 - **Finding screens:** the app can start the game and open each screen by itself. It recognises a screen by its title, Home by its fixed labels because the scene changes, and only taps places it knows. On an unknown screen, or a screen shape it was not tried on, it taps nothing and asks the user to open the screen.
 - **Player ID:** two separate readings must agree, because one wrong digit is another player.
-- **Paging:** the next arrow loops, so "all cards" stops when the first card returns. Before every tap it checks that the game is in front and the right screen is showing. A notification banner is waited out, not tapped through.
+- **Paging:** the next arrow loops, so "all cards" stops when the first card returns. Before every tap it checks that the game is in front and the right screen is showing. A notification banner is waited out, not tapped through. The same goes for the card list, before its first card is opened.
 - **Text:** Windows' built-in text recognition runs on the PC. The game's text must be in English.
 - **Card:** matched on title plus name. Members are also matched on the proportions of their three power values, which do not change as a card grows. If the two disagree, the card is flagged.
 - **Training and limit break:** taken from the level cap, because Haneoka's tables give each stage one cap.
@@ -72,13 +72,38 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 - **Upgrade suggestions:** a red `!` on a card's buttons shows that it can be awakened, limit broken or levelled up. An Awaken badge can also come from general or band pieces. The app can read those counts at the top of Items > Piece and compare them with what the next stage needs: 60, 120, 180 or 240. If they do not cover it, the card's own pieces are behind the badge and the card is suggested. If they do, it is only flagged, because its own pieces may or may not be enough. This check is optional and takes about 25 seconds. The app only tells the user. Training and skills are left out, because nearly every card has those badges.
 - **EXP:** Haneoka keeps the higher EXP when merging, so the JSON holds the EXP that the level starts at, not the level itself.
 - **Characters:** the next arrow loops within one band, so the app goes through the five band tabs. Opening a character can make the game claim a waiting reward by itself; the app closes only that box and says so.
-- **Band items:** the app only taps the five band tabs and reads the names and levels on each page. It finds the columns by the word "Enhance" on their buttons, but never presses those. The level is white with a purple outline over the instrument, so everything outside the outline is removed first. Two readings must agree, otherwise the level stays empty. Each level adds 0.1% to the whole band, and Haneoka works that out itself. A red `!` on an item's button means it can be upgraded, and the app lists those. No item had one yet, so that part has only automated tests.
+- **Band items:** the app only taps the five band tabs and reads the names and levels on each page. It finds the columns by the word "Enhance" on their buttons, but never presses those. The level is white with a purple outline over the instrument, so everything outside the outline is removed first. Two readings must agree, otherwise the level stays empty. Each level adds 0.1% to the whole band, and Haneoka works that out itself. A red `!` on an item's button means it can be upgraded, and the app lists those. On the tablet it listed exactly the 15 of 25 items that had one.
 - **Single digits:** Windows' text recognition skips a digit that stands alone, so such a number is shown to it three times in a row, and a lone 1 is recognised by its narrow shape.
 - **List end:** card badges glow while the list is still, so small changes are ignored when looking for the end.
 - **Files:** captures are saved beside the app, not in Documents, because OneDrive often uploads that folder.
 - **Bonds:** heads are visited in character order and each pair is opened once. The page title decides which pair a rank belongs to.
-- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in, and a band button above the names ticks the whole band. Ranks, bonds and band items can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
+- **The page:** the app is used on a page on `localhost`. One server shows that page and the correction page, and every request needs the one-time key in the address and the right host name. Starting, stopping and answering also have to be a POST, so a link cannot do it. The page asks for news with a request that waits until something changes, which also works in a background tab.
+- **Order:** the parts do not depend on each other, so the page sends them in the order of its list and the run follows that. The order goes back to the usual one when the app starts again.
+- **Stop and questions:** the run works on its own thread and reports to `RunBoard.cs`, which also holds Stop, Skip and questions. Stop ends the whole run, Skip only the part it names. An answer belongs to one question, so a late click cannot answer the next. While a question is open nothing is tapped.
+- **The small window:** closing it ends the app. When no page has asked for news for 4 seconds after a question or the end of a run, the app opens the page again.
+- **Ready to upgrade:** the page lists cards and band items the game marks as ready as soon as their part is done, and keeps the list after the run. Marks that general pieces alone could explain have a line of their own. When all items of a band are ready, only the band is named.
+- **Progress:** characters, bonds and band items have a known total. Cards do not, because the run ends when the first card returns, so the page shows a count without a percentage.
+- **Corrections:** the correction page shows each screenshot with its values, 12 cards at a time. Saved corrections are kept in the app, so they are still there after reading another part. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in, and a band button above the names ticks the whole band. Ranks, bonds and band items can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
 - **Recording parts:** Android stops a recording at 180 seconds. Long captures are split at about 140 seconds, and a part that ended early is named `-incomplete` and reported.
+
+## Videos in Haneoka
+
+Use the JSON. The list videos are a good alternative for card levels only: Haneoka stores that you own a card, its level, and its awakening or limit break. It stores no training and no skill levels from a video, and a video has no T.G.W card level, ranks, bonds or band items.
+
+Haneoka's importer is in the Team Builder under **Import > Screenshots or screen recording**. It works on the PC itself: no upload larger than 20 kB was seen during the tests. On 2027-01-02 these whole, unchanged files from an HONOR 200 were tried as a guest and compared with the JSON from the same evening:
+
+| Video | Result |
+|---|---|
+| Member list (21 MB) | All 77 cards, with every level and awakening right, in about 15 seconds |
+| Snapshot list (28 MB) | 85 of 86 cards, with every level and limit break right. One card was missed |
+| Member details, part 1 (62 MB) | Refused after about two and a half minutes: "No reliable card grid found" |
+| Snapshot details, part 1 (75 MB) | 20 cards. 13 levels were right and 7 were not read |
+
+Both list imports were confirmed, and the guest profile then owned 77 members and 85 snapshots.
+
+Haneoka asks for one video that scrolls through the full list and then pauses on each card's details. This app saves the list and the details as separate files. Joining 3 seconds of the list and 11 seconds of details into one clip worked, but added no training or skill levels.
+
+Not tried: videos from a tablet, and importing into a signed-in account.
 
 ## JSON fields
 
@@ -147,10 +172,18 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 
 | Approach | Trade-off |
 |---|---|
-| Record details, plus own JSON (chosen) | Two routes from one run; the JSON reader is the larger part |
-| Record details only | Least code, but no fallback, and no T.G.W card, character or bond ranks |
-| Own JSON only | Drops a route Haneoka already supports |
+| Own JSON, plus videos (chosen) | The JSON carries everything. The list videos are a second route for levels, awakening and limit break |
+| Videos only | Least code, but no T.G.W card, character or bond ranks, training or skills, and Haneoka refused a member details video |
+| Own JSON only | Drops a route that Haneoka partly supports |
 | User pages by hand while recording | Smallest change, most work for the user |
+
+For the user interface:
+
+| Approach | Trade-off |
+|---|---|
+| One browser page with a list of parts (chosen) | No extra package size, and one look with the correction page. The page can start a run, so it needs the same key. A small window has to stay open |
+| Browser page, one step at a time | Also no extra size, with less to see during a run |
+| Windows window | Can sit beside other windows, but adds about 43 MB to the app (14 MB zipped), and corrections still open in the browser, so there are two looks to maintain |
 
 ## Current status
 
@@ -178,12 +211,24 @@ Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
 - The 25 band items from that run were pasted into Haneoka's Team Builder as a guest, with one card and a made-up player ID. All 25 levels came in on the right items.
 - A waiting reward raised a character from rank 25 to 26. The app closed the three messages that followed: the reward, Rank Up, and the items the new rank gave.
 
+The page that replaced the console menu was used in a browser at desktop and phone widths with invented data and no device: connecting, two devices, a whole run, a question, Stop, corrections, and closing the app. Its tests need no phone, and the page's own script is tested in Chrome.
+
+On 2027-01-02 it was also used for short runs on the HONOR 200: the player ID, all 25 band items, 3 members and 3 snapshots took 1 minute 56. A notification then covered the title bar while the member list opened, so the page turned yellow and nothing was tapped. The app now waits for a notification to clear there, for about 20 seconds. That wait has only automated tests so far. Skip ended that part. In the next run, Stop took 2.7 seconds and kept the 5 cards read until then. The correction page opened with those results.
+
+Then everything was read from the new page on the same phone, in 20 minutes 36 and without help: player ID, T.G.W card level, 25 band items, 25 character ranks, 50 bonds, 77 members and 87 snapshots. The saved JSON has exactly the same values as the run from the console version 20 minutes earlier.
+
+The Galaxy Tab S7 FE did the same from the new page in 25 minutes 17, starting from a closed game and without help. Its JSON has the same values as the phone's.
+
+A later run of only the member cards on the tablet took 6 minutes 54. The page listed the one card that had been made ready on purpose under "can be awakened", and the two birthday cards on the line for general pieces.
+
+The order was changed on the tablet too. Snapshots, band items and the player ID were chosen and dragged into that order, and only those three were read, in that order. Before that run the tablet had not allowed this PC. The page said so, and went on by itself once it was allowed.
+
 Not tried yet:
 
-- importing the videos in Haneoka
+- videos from a tablet in Haneoka. See [Videos in Haneoka](#videos-in-haneoka)
 - any other phone or tablet, or the Japan server
 - a phone with another screen shape than 20:9
 
 ## Reference
 
-Haneoka's Team Builder accepts screen recordings through its built-in card-data importer. Its documented save JSON format is `haneoka-game-save-v1` (<https://docs.haneoka.org/guides/game-import/>). Any account export kept beside the repository is a private structure reference only. It is git-ignored and must not be bundled in builds or test fixtures.
+Haneoka's Team Builder accepts some screen recordings through its built-in card-data importer. See [Videos in Haneoka](#videos-in-haneoka). Its documented save JSON format is `haneoka-game-save-v1` (<https://docs.haneoka.org/guides/game-import/>). Any account export kept beside the repository is a private structure reference only. It is git-ignored and must not be bundled in builds or test fixtures.

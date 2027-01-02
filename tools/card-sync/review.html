@@ -21,6 +21,7 @@
 	.label { display: block; margin-bottom: .2rem; font-size: .8rem; color: var(--muted); } .hint { font-size: .76rem; color: var(--muted); }
 	.panel { padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: color-mix(in srgb, var(--raised) 94%, transparent); margin-bottom: 1rem; }
 	.row { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
+	.pages { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.1rem; } .pages > * { border: 1px solid var(--edge); border-radius: 999px; padding: .4rem 1rem; color: var(--text); text-decoration: none; } .pages > a:hover { background: #2d2840; } .pages [aria-current] { background: var(--strong); border-color: var(--accent); font-weight: 650; }
 	#top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem 2rem; align-items: end; margin-bottom: 1.2rem; } #player { width: 10.5rem; letter-spacing: .03em; }
 	details > summary { cursor: pointer; font-weight: 600; } details[open] > summary { margin-bottom: .6rem; } details .row { margin: .7rem 0; align-items: center; }
 
@@ -54,7 +55,7 @@
 	.note { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .7rem; color: var(--warn); font-size: .88rem; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .5rem 1.6rem; } .rank { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: center; gap: .6rem; font-size: .92rem; } .rank.empty > :first-child { color: var(--warn); }
 	#bar { position: fixed; inset: auto 0 0; padding: .8rem clamp(1rem, 3vw, 2rem); border-top: 1px solid var(--line); background: var(--raised); } #bar > div { max-width: 84rem; margin: 0 auto; display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
-	#message { max-height: 9rem; overflow: auto; flex: 1 1 22rem; font-size: .93rem; } #message ul { margin: 0; padding-left: 1.1rem; } .good { color: var(--good); } .bad { color: var(--warn); }
+	a { color: var(--accent); } #message { max-height: 9rem; overflow: auto; flex: 1 1 22rem; font-size: .93rem; } #message ul { margin: 0; padding-left: 1.1rem; } .good { color: var(--good); } .bad { color: var(--warn); }
 	#big { max-width: 96vw; max-height: 94vh; padding: 0; border: 1px solid var(--edge); border-radius: .8rem; background: #000; } #big::backdrop { background: #000c; } #big img { display: block; max-width: 95vw; max-height: 92vh; cursor: zoom-out; }
 	.none { padding: 2rem; text-align: center; } [hidden] { display: none !important; }
 	@media (max-width: 48rem) { #top { grid-template-columns: 1fr; } #tabs .flag { margin-left: 0; } #filters > *, #filters .pick { max-width: none; flex: 1 1 9rem; } }
@@ -63,6 +64,7 @@
 </head>
 <body>
 <main>
+	<nav class="pages" aria-label="Pages"><a id="back">Read from device</a><span aria-current="page">Check and save</span></nav>
 	<div id="top">
 		<div>
 			<h1>Check your cards</h1>
@@ -111,6 +113,7 @@ const RARITY = { 2: 'R', 3: 'SR', 4: 'SSR', 10: 'EX', 20: 'BD' };
 // In the order of the app's Upgrade list.
 const UPGRADES = [['Awaken', 'can be awakened'], ['Limit break', 'can be limit broken'], ['Level up', 'can be levelled up'], ['General pieces?', 'is marked for awakening, but your general and band pieces alone could explain it']];
 const VALUES = ['cardId', 'level', 'training', 'rank', 'liveSkill', 'gekisoSkill', 'skip'];
+$('back').href = at('/');
 
 let data, items = [], tab = 'all', page = 0, shown = [], target = null, savedJson = '', saved = true;
 const byId = [new Map(), new Map()], ranksById = new Map(), bondsById = new Map(), itemsById = new Map(), people = new Map();
@@ -452,7 +455,7 @@ function say(good, ...content) { $('message').className = good ? 'good' : 'bad';
 async function load() {
 	data = await (await fetch(at('/data'))).json();
 	for (const card of data.cards) byId[card.kind].set(card.id, card);
-	items = data.readings.map((reading) => ({ ...reading, checked: false, start: Object.fromEntries(VALUES.map((name) => [name, reading[name]])) })).sort((a, b) => a.kind - b.kind || a.index - b.index);
+	items = data.readings.map((reading) => ({ ...reading, start: Object.fromEntries(VALUES.map((name) => [name, reading[name]])) })).sort((a, b) => a.kind - b.kind || a.index - b.index);
 	$('player').value = data.bonuses.playerId ?? '';
 	$('player-label').textContent = data.bonuses.playerId ? 'Player ID (read from your phone)' : 'Player ID (11 digits)';
 	tgwLevel = data.bonuses.tgwRank ?? null;
@@ -505,12 +508,12 @@ $('old').addEventListener('change', async () => {
 $('save').addEventListener('click', async () => {
 	$('save').disabled = true;
 	try {
-		const cards = items.map((item) => ({ kind: item.kind, index: item.index, ...Object.fromEntries(VALUES.map((name) => [name, item[name]])) }));
-		const reply = await (await fetch(at('/save'), { method: 'POST', body: JSON.stringify({ playerId: $('player').value.trim(), tgwRank: tgwLevel, characterRanks: filled(ranksById), bondRanks: filled(bondsById), bandItems: filled(itemsById), cards }) })).json();
+		const cards = items.map((item) => ({ kind: item.kind, index: item.index, checked: item.checked, ...Object.fromEntries(VALUES.map((name) => [name, item[name]])) }));
+		const reply = await (await fetch(at('/save'), { method: 'POST', body: JSON.stringify({ run: data.run, playerId: $('player').value.trim(), tgwRank: tgwLevel, characterRanks: filled(ranksById), bondRanks: filled(bondsById), bandItems: filled(itemsById), cards }) })).json();
 		savedJson = reply.json ?? ''; $('copy').hidden = !reply.saved;
 		if (reply.saved) {
 			saved = true;
-			say(true, `Saved: ${reply.path}. Now press Copy JSON, then in Haneoka's Team Builder choose Import, then "Paste JSON, a code or a card list".${cards.some((card) => !card.skip) ? '' : ' Haneoka needs at least one card in the file, so this one may be refused there.'}`);
+			say(true, `Saved: ${reply.path}. Now press Copy JSON, then in Haneoka's Team Builder choose Import, then "Paste JSON, a code or a card list".${cards.some((card) => !card.skip) ? '' : ' Haneoka needs at least one card in the file, so this one may be refused there.'} `, make('a', { href: 'https://haneoka.org/en/team-builder/?tab=box&fromTask=build', target: '_blank', rel: 'noreferrer', textContent: 'Open the Team Builder' }));
 		} else {
 			say(false, make('ul', {}, ...reply.problems.map((text) => {
 				const place = /^(Member|Snapshot) (\d+)/.exec(text);

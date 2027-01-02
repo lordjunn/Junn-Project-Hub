@@ -6,15 +6,16 @@ namespace JunnCardSync;
 internal sealed record CommandResult(int ExitCode, string Output, string Error);
 
 /// <summary>Controls one phone over USB. It only takes screenshots, records the screen, taps and swipes.</summary>
-internal sealed partial class AdbPhone : IPhone
+internal sealed partial class AdbPhone : IDevice
 {
     public const string GamePackage = "com.bilibili.sirius";
     private readonly string _adb;
     private readonly string _serial;
 
-    private AdbPhone(string adb, string serial) => (_adb, _serial) = (adb, serial);
+    public AdbPhone(string adb, string serial) => (_adb, _serial) = (adb, serial);
 
-    public static AdbPhone Connect(string adb, Func<IReadOnlyList<string>, int> choose)
+    /// <summary>The connected devices, whether or not they allow this PC.</summary>
+    public static IReadOnlyList<AdbDevice> Devices(string adb)
     {
         var start = Run(adb, "start-server");
         if (start.ExitCode != 0)
@@ -23,23 +24,13 @@ internal sealed partial class AdbPhone : IPhone
         }
 
         var list = Run(adb, "devices", "-l");
-        if (list.ExitCode != 0)
-        {
-            throw new InvalidOperationException(list.Error.Trim());
-        }
-
-        var devices = list.Output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Skip(1)
-            .Select(line => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Where(parts => parts.Length >= 2).ToArray();
-        var ready = devices.Where(parts => parts[1] == "device").Select(parts => parts[0]).ToArray();
-        if (ready.Length == 0)
-        {
-            throw new InvalidOperationException(devices.Any(parts => parts[1] == "unauthorized")
-                ? "The phone has not authorized this PC. Accept its USB debugging prompt and run the helper again."
-                : "No phone found. Connect it by USB and check that USB debugging is still on; some phones switch it off when replugged.");
-        }
-
-        return new AdbPhone(adb, ready.Length == 1 ? ready[0] : ready[choose(ready)]);
+        return list.ExitCode == 0 ? ParseDevices(list.Output) : throw new InvalidOperationException(list.Error.Trim());
     }
+
+    internal static IReadOnlyList<AdbDevice> ParseDevices(string output) =>
+        [.. output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).SkipWhile(line => !line.StartsWith("List of devices", StringComparison.Ordinal)).Skip(1)
+            .Select(line => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Where(parts => parts.Length >= 2)
+            .Select(parts => new AdbDevice(parts[0], parts[1], parts.FirstOrDefault(part => part.StartsWith("model:", StringComparison.Ordinal))?[6..]))];
 
     public ScreenImage Capture() => WindowsText.Decode(CapturePng());
 
@@ -59,6 +50,8 @@ internal sealed partial class AdbPhone : IPhone
         var activities = Shell("dumpsys", "activity", "activities").Output;
         return FrontApp().Match(activities) is { Success: true } match && match.Groups[1].Value == GamePackage;
     }
+
+    public IRecording StartRecording() => AdbRecording.Start(this);
 
     public void OpenGame() => Shell("monkey", "-p", GamePackage, "-c", "android.intent.category.LAUNCHER", "1");
 

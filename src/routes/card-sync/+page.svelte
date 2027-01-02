@@ -74,25 +74,26 @@
 		<ol class="steps">
 			<li>
 				<strong>Connect your Android phone</strong>
-				<span>Turn on USB debugging, approve your PC, and set the game's text to English. The app opens the game and its screens for you.</span>
+				<span>Turn on USB debugging, approve your PC, and set the game's text to English. The app runs on a page in your browser, on your own PC. It finds the phone and opens the game and its screens for you.</span>
 			</li>
 			<li>
 				<strong>Let it go through your cards</strong>
 				<span>
 					It reads level, training, awakening and skill levels for members, and level and limit break for
-					snapshots. It stops when it is back at the first card. T.G.W card level, band items,
-					character ranks and bond ranks are separate steps, or it can do everything in one go. It also lists cards the game marks as ready to upgrade.
+					snapshots. Tick what you want, including T.G.W card level, band items, character ranks and bond
+					ranks, and watch it work. You can stop at any time and keep what was read. If it needs you, the whole page turns yellow. It also lists cards the game marks as ready to upgrade.
 				</span>
 			</li>
 			<li>
 				<strong>Fix anything it misread</strong>
-				<span>A page on your own PC shows each screenshot beside its values and marks the ones to check.</span>
+				<span>The same page shows each screenshot beside its values and marks the ones to check.</span>
 			</li>
 			<li>
 				<strong>Paste the result into Haneoka</strong>
 				<span>
 					Copy the JSON from that page. In the Team Builder, choose Import, then "Paste JSON, a code or a card
-					list". It can also save videos for Haneoka's own screen recording importer.
+					list". It can also save videos, but
+					Haneoka's own importer reads only part of them, so use the JSON.
 				</span>
 			</li>
 		</ol>

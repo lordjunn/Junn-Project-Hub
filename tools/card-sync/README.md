@@ -16,22 +16,31 @@ A Windows app that reads your BanG Dream! Our Notes cards from an Android phone'
 
 1. On the phone, turn on USB debugging and approve the PC. Some phones switch it off when replugged, so check it again if the phone is not found. Windows may also need the phone maker's USB driver.
 2. Set the game's text to English and turn on Do Not Disturb.
-3. Extract the ZIP and run `JunnCardSync.exe`.
-4. Let Card Sync open the game's screens for you, or answer `n` to open them yourself. It starts the game if needed. If it meets a screen it does not know, it stops and tells you what to open.
-5. Choose **Everything**, or only the parts you want:
+3. Extract the ZIP and run `JunnCardSync.exe`. Its page opens in your browser. It runs on your PC only.
+4. Connect the phone or tablet. The page finds it by itself, and says what to do if it does not.
+5. Tick what you want to read, then press **Read**. The page shows about how long it takes. It reads from top to bottom. To change the order, drag the dots beside a part, or move to them with Tab and use the up and down arrow keys.
    - **Player ID**
-   - **Member cards** and **Snapshots**: all cards or a number of cards, with optional video for Haneoka's own importer
    - **T.G.W card level**
    - **Band items**, such as Tomori's Mic
    - **Character ranks**, with or without **bonds**
-6. Choose **Check the results and save the JSON**. Fix anything under **To check**, save, and press **Copy JSON**. The left and right arrow keys change pages. Click a number box to change it with the mouse wheel, or hold its `+` or `-`.
+   - **Member cards** and **Snapshots**: all cards or only the first few. You can also record video, but see the limits below
+6. When it is done, press **Check and save**. Fix anything under **To check**, save, and press **Copy JSON**. The left and right arrow keys change pages. Click a number box to change it with the mouse wheel, or hold its `+` or `-`.
 7. In Haneoka's Team Builder, choose **Import**, then **Paste JSON, a code or a card list**. Its **Import JSON** file button did nothing when this was written. If you only read some of your cards, choose **Merge ownership**.
+
+Card Sync starts the game and opens its screens for you. Untick **Open the game's screens for me** to open them yourself. If it meets a screen it does not know, it stops tapping, the whole page turns yellow, and it says what to open.
 
 After members and snapshots, the app lists the cards the game marks as ready to awaken, limit break or level up, and after band items the ones it marks as ready to upgrade. It can also check that an Awaken mark is not only there because of general pieces. It never upgrades anything for you.
 
-Leave the phone alone while it works. Everything together takes about 20 to 25 minutes. Press `Q` in the app to stop. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
+Leave the phone alone while it works. Everything together takes about 20 to 25 minutes. **Stop reading** ends the run after the current step, and **Skip** ends only one part. What was read is kept either way. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
 
 If a character has a reward waiting (a red `!`), the game claims it by itself when the page opens, which can also raise the character's rank. The app closes those messages and tells you.
+
+A small black window stays open beside the page. It asks nothing.
+
+- **If you close the page**, reading goes on. Press Enter in the small window to open the page again. It also opens by itself when Card Sync needs you or is done.
+- **If you close the small window**, Card Sync stops at once. Screenshots stay, but results you have not saved are lost.
+
+Reading member cards or snapshots again replaces the ones read before. Corrections you saved are kept until then. Point at a time under **What happened** to see the clock time.
 
 Files are saved in a `Captures` folder beside the app. They include screenshots of your account, so keep the app out of OneDrive or other synced folders, and delete the files when you no longer need them.
 
@@ -40,6 +49,7 @@ Files are saved in a `Captures` folder beside the app. They include screenshots 
 - It was tried on an HONOR 200 phone (2664 x 1200) and a Galaxy Tab S7 FE tablet (2560 x 1600). Screens with the same shape as one of them should work. For any other shape the positions are worked out from these and may miss; the app warns you, and leaves opening the screens to you.
 - On a Samsung device, **Auto Blocker** can grey out USB debugging. Turn it off while you use the app.
 - Videos are split into parts of about 140 seconds because Android stops a recording at 180. Haneoka takes one video at a time.
+- **Use the JSON rather than the videos.** From the list videos, Haneoka read 77 of 77 members and 85 of 86 snapshots, all with the right level and awakening or limit break. It takes no training or skill levels from a video, and it refused the member details video. The [guide](https://github.com/lordjunn/junn-project-hub/blob/main/docs/projects/our-notes-card-sync.md#videos-in-haneoka) has the details.
 - A file named `-incomplete` ended early and may be missing cards.
 
 ## Build and test
@@ -50,6 +60,13 @@ To run the tests locally with the .NET 10 SDK on Windows:
 
 ```powershell
 dotnet test tools/card-sync/tests/CardSync.Tests.csproj
+```
+
+The page's own script is tested in Chrome, together with the site. This needs no phone and no Windows:
+
+```sh
+npm run build
+npm run test:browser
 ```
 
 The tests need no phone and use invented data only. To also run the reader over your own screenshots, set `CARD_SYNC_CAPTURES` to a folder outside this repository.

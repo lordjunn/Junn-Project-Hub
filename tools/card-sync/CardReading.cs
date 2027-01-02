@@ -26,6 +26,8 @@ internal sealed class CardReading
     public int? OtherPieces { get; set; }
     public int? NeededPieces { get; set; }
     public bool Skip { get; set; }
+    /// <summary>The user looked at this card's notes and saved it.</summary>
+    public bool Checked { get; set; }
     public List<string> Notes { get; init; } = [];
 }
 
