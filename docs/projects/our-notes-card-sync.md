@@ -170,12 +170,13 @@ Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
 - "Everything" took 23 minutes without help: player ID, T.G.W card level, 25 band items, 25 character ranks, all 50 bonds, 77 members and 87 snapshots. Again only the snapshot with a partly Japanese title was flagged.
 - Compared with the phone's file from that morning, nothing was missing and nothing was lower. One snapshot was new, and one awakening, one character rank and three bonds were higher. The new snapshot, the awakening, the character rank and one of the bonds were checked against the game's screen.
 - All 25 band item levels match the screen. The check for general pieces gave the same two birthday cards as on the phone.
+- The 25 band items from that run were pasted into Haneoka's Team Builder as a guest, with one card and a made-up player ID. All 25 levels came in on the right items.
 - A waiting reward raised a character from rank 25 to 26. The app closed the three messages that followed: the reward, Rank Up, and the items the new rank gave.
 
 Not tried yet:
 
 - importing the videos in Haneoka
-- pasting band items into Haneoka, and reading them on the phone
+- reading band items on the phone
 - any other phone or tablet, or the Japan server
 - a phone with another screen shape than 20:9
 
