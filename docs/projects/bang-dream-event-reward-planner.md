@@ -28,4 +28,4 @@ These are references, not dependencies; this planner is independently implemente
 
 ## Defaults
 
-Calculator defaults are centralized in [`DEFAULT_SETTINGS`](../../src/routes/+page.svelte). The `defaultBadgeReward` object controls the initial reward name, badge cost, quantity, and selected quick-add preset.
+Calculator defaults are centralized in [`DEFAULT_SETTINGS`](../../src/lib/planner/plan-settings.ts). The `defaultBadgeReward` object controls the initial reward name, badge cost, quantity, and selected quick-add preset.
