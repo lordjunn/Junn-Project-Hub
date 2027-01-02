@@ -33,6 +33,7 @@
 	:is(#filters, #rank-filters) .pick { min-width: 7.5rem; max-width: 15rem; } :is(#filters, #rank-filters) .set .pick { border-color: var(--accent); }
 	#menu { position: fixed; inset: auto; margin: 0; padding: 0 .4rem .4rem; width: max-content; max-width: min(26rem, 94vw); max-height: 22rem; overflow: auto; border: 1px solid var(--edge); border-radius: .8rem; background: #262233; color: var(--text); box-shadow: 0 1rem 2.5rem #000a; }
 	#menu .find { position: sticky; top: 0; z-index: 1; padding: .4rem 0; background: #262233; } #menu input { width: 100%; } #menu input:focus-visible { outline-offset: -3px; } #menu li.cut { margin-bottom: .35rem; box-shadow: 0 .18rem 0 -.1rem var(--line); } #menu ul { margin: 0; padding: 0; list-style: none; } #menu ul:first-child { padding-top: .4rem; }
+	#menu .groups { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .4rem; padding: .15rem .2rem .55rem; border-bottom: 1px solid var(--line); } #menu .groups[hidden] { display: none; } #menu .groups button { padding: .25rem .7rem; border-radius: 999px; font-size: .85rem; } #menu .groups button[aria-pressed="true"] { background: var(--strong); border-color: var(--accent); color: var(--accent); font-weight: 650; } #menu .groups button:focus-visible { outline-offset: -2px; }
 	#menu li { display: flex; align-items: center; gap: .55rem; padding: .38rem .6rem; border-radius: .45rem; cursor: pointer; } #menu li:hover, #menu li:focus { background: var(--strong); outline: none; }
 	#menu li[aria-selected="true"] { color: var(--accent); font-weight: 650; } #menu[data-multi] li::before { content: ""; flex: none; width: 1.05rem; height: 1.05rem; border: 2px solid var(--edge); border-radius: .3rem; } #menu[data-multi] li[aria-selected="true"]::before { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px #262233; }
 
@@ -115,6 +116,7 @@ const byId = [new Map(), new Map()], ranksById = new Map(), bondsById = new Map(
 const rankFilters = { order: '', people: new Set(), bands: new Set() };
 let pairs = [];
 const peopleList = () => [...people.values()].sort((a, b) => a.name.localeCompare(b.name)).map((person) => [person.id, person.name]);
+const bandList = () => data.bands.slice().sort((a, b) => a.id - b.id).map((band) => [band.name, [...people.values()].filter((person) => person.band === band.id).map((person) => person.id)]).filter(([, ids]) => ids.length);
 let tgwLevel = null, placeMenu = () => {};
 const filters = { text: '', people: new Set(), rarity: new Set(), rank: new Set(), upgrade: new Set(), low: null, high: null, show: '', order: '' };
 const cardOf = (item) => byId[item.kind].get(item.cardId);
@@ -132,13 +134,17 @@ function levelLimit(item) {
 	return caps.find((row) => row.stage === stage)?.cap ?? Math.max(...caps.map((row) => row.cap), 1);
 }
 
-/** One menu is shared by every dropdown, so 99 cards are only listed while a menu is open. */
-function dropdown({ label, options, get, set, multi = false, search = false, all = 'All', hideLabel = false }) {
+/**
+ * One menu is shared by every dropdown, so 99 cards are only listed while a menu is open.
+ * `groups` adds buttons above the list that tick several entries at once, such as a whole band.
+ */
+function dropdown({ label, options, get, set, multi = false, search = false, groups = () => [], all = 'All', hideLabel = false }) {
 	const text = make('span'), button = make('button', { type: 'button', className: 'pick', ariaHasPopup: 'listbox', ariaExpanded: 'false' }, text);
 	const node = make('div', {}, ...(hideLabel ? [] : [make('span', { className: 'label', textContent: label })]), button);
 	const chosen = (value) => (multi ? get().has(value) : get() === value);
 	const show = () => {
-		const names = options().filter(([value]) => value !== '' && chosen(value)).map(([, name]) => name);
+		const whole = groups().filter(([, values]) => values.every(chosen)), inWhole = new Set(whole.flatMap(([, values]) => values));
+		const names = [...whole.map(([name]) => name), ...options().filter(([value]) => value !== '' && chosen(value) && !inWhole.has(value)).map(([, name]) => name)];
 		text.textContent = !names.length ? options().find(([value]) => value === '' && chosen(''))?.[1] ?? all : names.length > 2 ? `${names.length} chosen` : names.join(', ');
 		button.ariaLabel = `${label}: ${text.textContent}`;
 		node.classList.toggle('set', names.length > 0);
@@ -148,12 +154,21 @@ function dropdown({ label, options, get, set, multi = false, search = false, all
 		// Ticked ones are listed first. The order is set when the menu opens, so nothing moves under the mouse while picking.
 		const all = options(), ticked = multi ? all.filter(([value]) => chosen(value)) : [], entries = [...ticked, ...all.filter((entry) => !ticked.includes(entry))];
 		const find = make('input', { type: 'search', placeholder: 'Type to search', ariaLabel: `Search ${label}` });
+		const shortcuts = make('div', { className: 'groups', role: 'group', ariaLabel: `${label} groups` });
+		const chips = groups().map(([name, values]) => {
+			const chip = make('button', { type: 'button', textContent: name });
+			chip.addEventListener('click', () => { const next = new Set(get()), all = values.every((value) => next.has(value)); for (const value of values) all ? next.delete(value) : next.add(value); set(next); draw(); show(); });
+			return [chip, name, values];
+		});
+		shortcuts.append(...chips.map(([chip]) => chip));
 		const draw = () => {
-			const words = fold(find.value).split(/\s+/).filter(Boolean);
-			list.replaceChildren(...entries.filter(([, name]) => words.every((word) => fold(name).includes(word))).map(([value, name]) => {
+			const words = fold(find.value).split(/\s+/).filter(Boolean), matches = (name) => words.every((word) => fold(name).includes(word));
+			for (const [chip, name, values] of chips) { chip.hidden = !matches(name); chip.ariaPressed = String(values.every(chosen)); }
+			shortcuts.hidden = chips.every(([chip]) => chip.hidden);
+			list.replaceChildren(...entries.filter(([, name]) => matches(name)).map(([value, name]) => {
 				const line = make('li', { role: 'option', tabIndex: -1, textContent: name, className: ticked.length && ticked.length < all.length && value === ticked.at(-1)[0] ? 'cut' : '', ariaSelected: String(chosen(value)) });
 				line.addEventListener('click', () => {
-					if (!multi) { set(value); menu.hidePopover(); button.focus(); } else { const next = new Set(get()); next.has(value) ? next.delete(value) : next.add(value); set(next); line.ariaSelected = String(next.has(value)); }
+					if (!multi) { set(value); menu.hidePopover(); button.focus(); } else { const next = new Set(get()); next.has(value) ? next.delete(value) : next.add(value); set(next); line.ariaSelected = String(next.has(value)); for (const [chip, , values] of chips) chip.ariaPressed = String(values.every(chosen)); }
 					show();
 				});
 				return line;
@@ -161,13 +176,15 @@ function dropdown({ label, options, get, set, multi = false, search = false, all
 		};
 		find.addEventListener('input', draw);
 		draw();
-		menu.replaceChildren(...(search ? [make('div', { className: 'find' }, find)] : []), list);
+		menu.replaceChildren(...(search ? [make('div', { className: 'find' }, find)] : []), ...(chips.length ? [shortcuts] : []), list);
 		multi ? menu.dataset.multi = '' : delete menu.dataset.multi;
 		menu.onkeydown = (event) => {
+			const open = chips.map(([chip]) => chip).filter((chip) => !chip.hidden), stops = [find, ...open], onChip = open.includes(document.activeElement);
 			const lines = [...list.children], here = lines.indexOf(document.activeElement), move = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: lines.length - 1 }[event.key];
 			if (move !== undefined && !(document.activeElement === find && (event.key === 'Home' || event.key === 'End'))) { event.preventDefault(); move < 0 && search ? find.focus() : lines[Math.min(Math.max(move, 0), lines.length - 1)]?.focus(); }
-			if ((event.key === 'Enter' || (event.key === ' ' && document.activeElement !== find)) && lines.length) { event.preventDefault(); (here < 0 ? lines[0] : lines[here]).click(); }
-			if (event.key === 'Tab') menu.hidePopover();
+			if (!onChip && (event.key === 'Enter' || (event.key === ' ' && document.activeElement !== find))) { event.preventDefault(); (lines[Math.max(here, 0)] ?? open[0])?.click(); }
+			// Tab goes from the search box through the group buttons, then out of the menu.
+			if (event.key === 'Tab' && !(open.length && stops[stops.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1)] && stops.includes(document.activeElement))) menu.hidePopover();
 		};
 		menu.ontoggle = (event) => { button.ariaExpanded = String(event.newState === 'open'); };
 		menu.showPopover();
@@ -341,7 +358,7 @@ function drawFilters() {
 	const clear = make('button', { type: 'button', textContent: 'Clear filters' });
 	clear.addEventListener('click', () => { clearFilters(); drawFilters(); drawReady(); refresh(); });
 	$('filters').replaceChildren(make('label', {}, make('span', { className: 'label', textContent: 'Search' }), text),
-		dropdown({ label: 'Character', multi: true, search: true, options: peopleList, ...one('people') }).node,
+		dropdown({ label: 'Character', multi: true, search: true, options: peopleList, groups: bandList, ...one('people') }).node,
 		dropdown({ label: 'Rarity', multi: true, options: () => [...new Set(cards.map((card) => card.rarity))].sort((a, b) => a - b).map((rarity) => [rarity, RARITY[rarity] ?? `Rarity ${rarity}`]), ...one('rarity') }).node,
 		level('low', 'Level from'), level('high', 'Level to'),
 		dropdown({ label: tab === '0' ? 'Awakening' : tab === '1' ? 'Limit break' : 'Awakening or limit break', multi: true, options: () => [1, 2, 3, 4, 5].map((rank) => [rank, String(rank)]), ...one('rank') }).node,

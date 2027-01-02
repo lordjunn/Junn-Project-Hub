@@ -42,7 +42,7 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 - **List end:** card badges glow while the list is still, so small changes are ignored when looking for the end.
 - **Files:** captures are saved beside the app, not in Documents, because OneDrive often uploads that folder.
 - **Bonds:** heads are visited in character order and each pair is opened once. The page title decides which pair a rank belongs to.
-- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in. Ranks and bonds can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
+- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in, and a band button above the names ticks the whole band. Ranks and bonds can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
 - **Recording parts:** Android stops a recording at 180 seconds. Long captures are split at about 140 seconds, and a part that ended early is named `-incomplete` and reported.
 
 ## JSON fields
