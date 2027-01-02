@@ -167,11 +167,10 @@ Tried on an HONOR 200 phone (2664 x 1200), Global server, game text in English:
 
 Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
 
-- The app closed the news box, read the player ID, the T.G.W card level, 25 character ranks and 49 of 50 bonds. The missing one was a lone 6. Its screenshot reads correctly after a fix.
-- A waiting reward raised one character from rank 25 to 26. The app now closes all three messages that follow: the reward, Rank Up, and the items the new rank gave.
-- It read all 77 members, but did not notice it was back at the first one, because the artwork behind the title moves after a card is opened from the list. The title's text now decides. In the saved screenshots every value matches the phone's, apart from three GEKISO levels that need the live scroll.
-- It read all 25 band items, and every level matches the screen.
-- Snapshots, the piece check and the fixed version as a whole have not been run on the tablet yet.
+- "Everything" took 23 minutes without help: player ID, T.G.W card level, 25 band items, 25 character ranks, all 50 bonds, 77 members and 87 snapshots. Again only the snapshot with a partly Japanese title was flagged.
+- Compared with the phone's file from that morning, nothing was missing and nothing was lower. One snapshot was new, and one awakening, one character rank and three bonds were higher. The new snapshot, the awakening, the character rank and one of the bonds were checked against the game's screen.
+- All 25 band item levels match the screen. The check for general pieces gave the same two birthday cards as on the phone.
+- A waiting reward raised a character from rank 25 to 26. The app closed the three messages that followed: the reward, Rank Up, and the items the new rank gave.
 
 Not tried yet:
 

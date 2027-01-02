@@ -29,7 +29,7 @@ A Windows app that reads your BanG Dream! Our Notes cards from an Android phone'
 
 After members and snapshots, the app lists the cards the game marks as ready to awaken, limit break or level up, and after band items the ones it marks as ready to upgrade. It can also check that an Awaken mark is not only there because of general pieces. It never upgrades anything for you.
 
-Leave the phone alone while it works. Everything together takes about 20 minutes. Press `Q` in the app to stop. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
+Leave the phone alone while it works. Everything together takes about 20 to 25 minutes. Press `Q` in the app to stop. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
 
 If a character has a reward waiting (a red `!`), the game claims it by itself when the page opens, which can also raise the character's rank. The app closes those messages and tells you.
 
