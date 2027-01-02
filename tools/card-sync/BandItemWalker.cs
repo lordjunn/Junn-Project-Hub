@@ -84,7 +84,7 @@ internal sealed class BandItemWalker(IPhone phone, IBandItemScreens screens, Cat
 
         if (bonuses.ReadyBandItems.Count > 0)
         {
-            log($"Can be upgraded: {string.Join(", ", catalog.BandItems.Where(item => bonuses.ReadyBandItems.Contains(item.Id)).Select(item => item.Name))}.");
+            log($"Can be upgraded: {UpgradeList.BandItemNames(bonuses.ReadyBandItems, catalog)}.");
         }
 
         return new(true, $"Done: {bonuses.BandItems.Count} of {catalog.BandItems.Count} band items.");

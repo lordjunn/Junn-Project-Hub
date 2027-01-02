@@ -15,7 +15,13 @@ internal static class UpgradeList
 
     public static IReadOnlyList<ReadyLine> BandItems(IReadOnlySet<int> ready, Catalog catalog)
     {
-        var names = catalog.BandItems.Where(item => ready.Contains(item.Id)).Select(item => item.Name).ToArray();
-        return names.Length == 0 ? [] : [new(Part.BandItems, $"{names.Length} band item{(names.Length == 1 ? "" : "s")} can be upgraded", string.Join(", ", names), true)];
+        var count = catalog.BandItems.Count(item => ready.Contains(item.Id));
+        return count == 0 ? [] : [new(Part.BandItems, $"{count} band item{(count == 1 ? "" : "s")} can be upgraded", BandItemNames(ready, catalog), true)];
     }
+
+    /// <summary>A band's items are usually ready together, so a whole band is named once. The items are named when only some are ready.</summary>
+    public static string BandItemNames(IReadOnlySet<int> ready, Catalog catalog) =>
+        string.Join(", ", catalog.BandItems.GroupBy(item => item.Band).SelectMany(band =>
+            band.All(item => ready.Contains(item.Id)) && catalog.Bands.FirstOrDefault(known => known.Id == band.Key) is { } whole
+                ? [whole.Name] : band.Where(item => ready.Contains(item.Id)).Select(item => item.Name)));
 }
