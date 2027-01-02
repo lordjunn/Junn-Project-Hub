@@ -16,7 +16,7 @@ internal sealed record SaveReply(bool Saved, string? Path, string? Json, IReadOn
 internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> readings, AccountBonuses bonuses, Func<CardReading, byte[]?> screenshot, string outputFolder) : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly HttpListener _listener = new();
+    private HttpListener _listener = new();
     private readonly string _key = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
     private readonly TaskCompletionSource<string> _saved = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private string _host = "";
@@ -29,7 +29,8 @@ internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> r
         for (var attempt = 0; ; attempt++)
         {
             var port = RandomNumberGenerator.GetInt32(20000, 60000);
-            _listener.Prefixes.Clear();
+            // A listener that was refused a port cannot be used again.
+            _listener = new HttpListener();
             _listener.Prefixes.Add($"http://localhost:{port}/");
             try
             {
@@ -37,7 +38,7 @@ internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> r
                 _host = $"localhost:{port}";
                 break;
             }
-            catch (HttpListenerException) when (attempt < 10)
+            catch (HttpListenerException) when (attempt < 30)
             {
             }
         }

@@ -81,7 +81,7 @@ internal static partial class TextParsing
     public static int? RepeatedNumber(string text, int most)
     {
         var digits = Digits(text);
-        if (digits.Length is not (3 or 6) || !digits.All(char.IsAsciiDigit))
+        if (digits.Length is 0 or > 18 || digits.Length % 3 != 0 || !digits.All(char.IsAsciiDigit))
         {
             return null;
         }
@@ -94,6 +94,13 @@ internal static partial class TextParsing
     private static string Digits(string text) => text.Replace(" ", "").Replace('l', '1').Replace('I', '1').Replace('|', '1')
         .Replace('O', '0').Replace('o', '0').Replace('S', '5').Replace('Z', '2');
 
+    /// <summary>Splits "Member Piece (Name "Title") x 150" into its name and count.</summary>
+    public static (string Name, int Count)? Piece(string text)
+    {
+        var match = PieceCount().Match(text);
+        return match.Success && int.TryParse(Digits(match.Groups[2].Value.Replace(",", "")), out var count) ? (match.Groups[1].Value.Trim(), count) : null;
+    }
+
     public static int[]? Powers(IReadOnlyList<TextLine> lines)
     {
         var numbers = lines.OrderBy(line => line.Y).Select(line => NotDigits().Replace(line.Text, "")).Where(text => text.Length is >= 3 and <= 6)
@@ -103,6 +110,7 @@ internal static partial class TextParsing
 
     [GeneratedRegex(@"(?<!\d)(\d{1,2})\s*/\s*(\d{2})(?!\d)")] private static partial Regex SlashLevel();
     [GeneratedRegex(@"[Rr][Aa][Nn][Kk]\s*([\dlI|OoSZ](?:\s?[\dlI|OoSZ])?)(?:\s*/\s*\d{1,2})?\s*$")] private static partial Regex RankNumber();
+    [GeneratedRegex(@"^(.*?)[\s\)]\s*[xX×]\s*([\dlI|][\dlI|,]{0,6})\s*$")] private static partial Regex PieceCount();
     [GeneratedRegex(@"\d+")] private static partial Regex DigitRun();
     [GeneratedRegex(@"(?<!\d)([1-5])[/|Il1]5$")] private static partial Regex FiveLevel();
     [GeneratedRegex("[^A-Za-z]")] private static partial Regex NotLetters();

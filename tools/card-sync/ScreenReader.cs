@@ -9,10 +9,23 @@ internal sealed class ScreenReader(ITextReader text)
 
     public static string HeaderFor(CardKind kind) => kind == CardKind.Member ? "Member Details" : "Snapshot Details";
 
-    public bool HasHeader(ScreenImage image, string header)
+    public bool HasHeader(ScreenImage image, string header) => Similar(ReadHeader(image), header);
+
+    public string ReadHeader(ScreenImage image)
     {
         var layout = new ScreenLayout(image.Width, image.Height);
-        return layout.IsLandscape && Similar(Join(White(image, layout, layout.Header, 2, 205)), header);
+        if (!layout.IsLandscape)
+        {
+            return "";
+        }
+
+        // A short title such as "Shop" is sometimes skipped at one size and read at another.
+        Func<IReadOnlyList<TextLine>>[] ways =
+        [
+            () => White(image, layout, layout.Header, 2, 205), () => White(image, layout, layout.Header, 3, 205),
+            () => Plain(image, layout, layout.Header, 2), () => Plain(image, layout, layout.Header, 3)
+        ];
+        return ways.Select(read => Join(read())).FirstOrDefault(read => read.Any(char.IsLetter)) ?? "";
     }
 
     public ScreenText ReadCard(CardKind kind, ScreenImage image, Catalog catalog)
@@ -21,8 +34,8 @@ internal sealed class ScreenReader(ITextReader text)
         var title = BestTitle(kind, image, layout, catalog);
         var level = FirstReadable(Variants(image, layout, layout.Level(kind)), read => TextParsing.Level(read) is not null);
         return kind == CardKind.Snapshot
-            ? new(title, level, [], [], null)
-            : new(title, level, Plain(image, layout, layout.Powers, 4), ReadSkills(image), layout.CountPetals(image));
+            ? new(title, level, [], [], null, layout.ReadUpgrades(kind, image))
+            : new(title, level, Plain(image, layout, layout.Powers, 4), ReadSkills(image), layout.CountPetals(image), layout.ReadUpgrades(kind, image));
     }
 
     public IReadOnlyList<TextLine> ReadSkills(ScreenImage image)
@@ -118,7 +131,7 @@ internal sealed class ScreenReader(ITextReader text)
     /// Windows does not read a lone "1" at all. It is the only digit in the game's font much narrower than half its
     /// height, so 1 and 11 are recognised by shape. Anything else gives null.
     /// </summary>
-    internal static int? Ones(ScreenImage number)
+    internal static int? Ones(ScreenImage number, double leastHeight = 0.6)
     {
         var shapes = new List<(int Width, int Height)>();
         int start = -1, top = 0, bottom = 0;
@@ -145,9 +158,97 @@ internal sealed class ScreenReader(ITextReader text)
             }
         }
 
-        return shapes.Count is 1 or 2 && shapes.All(shape => shape.Height > number.Height * 0.6 && shape.Width > shape.Height * 0.15 && shape.Width < shape.Height * 0.45)
+        return shapes.Count is 1 or 2 && shapes.All(shape => shape.Height > number.Height * leastHeight && shape.Width > shape.Height * 0.15 && shape.Width < shape.Height * 0.45)
             ? shapes.Count == 1 ? 1 : 11
             : null;
+    }
+
+    /// <summary>
+    /// The selected item's name and count, such as "Member Piece (SR) x 4". The digits are first counted by their shapes,
+    /// and a reading is only accepted when it has that many, because Windows may drop or cut off a digit.
+    /// </summary>
+    public (string Name, int Count)? ReadPiece(ScreenImage image)
+    {
+        var layout = new ScreenLayout(image.Width, image.Height);
+        foreach (var scale in new[] { 2.0, 3.0, 2.5 })
+        {
+            var lines = Plain(image, layout, layout.PieceLine, scale);
+            if (lines.Where(line => line.Text.Contains(')')).MaxBy(line => line.X + line.Width) is not { } last)
+            {
+                continue;
+            }
+
+            // The name ends at the last bracket. Recognition may have put the count in the same line.
+            var full = Join(lines);
+            var name = full[..(full.LastIndexOf(')') + 1)];
+            var shapes = Shapes(image, layout.PieceLine, layout);
+            var sign = shapes.FindLastIndex(shape => shape.IsGapBefore);
+            if (sign < 0 || sign + 1 >= shapes.Count)
+            {
+                continue;
+            }
+
+            var digits = shapes[(sign + 1)..];
+            if (TextParsing.Piece(full) is { } piece && piece.Count.ToString().Length == digits.Count)
+            {
+                return (name, piece.Count);
+            }
+
+            var area = layout.PieceLine with { Left = digits[0].Left - 4 * layout.Scale, Right = digits[^1].Right + 5 * layout.Scale };
+            foreach (var size in new[] { 1.5, 2.0, 1.0 })
+            {
+                var number = image.Prepare(area, size * layout.TextScale, WhiteText(165), border: 6);
+                if (TextParsing.RepeatedNumber(Join(text.Read(Framed(number.Repeat(3)))), 999999) is { } count && count.ToString().Length == digits.Count)
+                {
+                    return (name, count);
+                }
+            }
+
+            if (Ones(image.Prepare(area, layout.TextScale, WhiteText(165), border: 0), 0.3) is { } ones)
+            {
+                return (name, ones);
+            }
+        }
+
+        return null;
+    }
+
+    private readonly record struct Shape(double Left, double Right, bool IsGapBefore);
+
+    /// <summary>The separate letters and digits of a line of white text. The count's "x" is the last one after a wide gap.</summary>
+    private static List<Shape> Shapes(ScreenImage image, Area line, ScreenLayout layout)
+    {
+        var shapes = new List<Shape>();
+        int start = -1;
+        for (var x = (int)line.Left; x <= (int)line.Right; x++)
+        {
+            var ink = false;
+            for (var y = (int)line.Top; x < (int)line.Right && y < (int)line.Bottom - 6 * layout.Scale && !ink; y++)
+            {
+                var (b, g, r) = image.At(x, y);
+                ink = Math.Min(r, Math.Min(g, b)) > 165;
+            }
+
+            if (ink)
+            {
+                start = start < 0 ? x : start;
+            }
+            else if (start >= 0)
+            {
+                shapes.Add(new(start, x, shapes.Count > 0 && start - shapes[^1].Right > 30 * layout.Scale));
+                start = -1;
+            }
+        }
+
+        return shapes;
+    }
+
+    /// <summary>The 11-digit player ID. Two different readings must agree, because one wrong digit is another player.</summary>
+    public string? ReadPlayerId(ScreenImage image)
+    {
+        var layout = new ScreenLayout(image.Width, image.Height);
+        string[] reads = [.. new[] { 3.0, 4.0, 2.5 }.Select(scale => string.Concat(Join(Plain(image, layout, layout.PlayerId, scale)).Where(char.IsAsciiDigit)))];
+        return reads.Where(read => GameSave.ServerFor(read) is not null).GroupBy(read => read).FirstOrDefault(group => group.Count() >= 2)?.Key;
     }
 
     private static ScreenImage Framed(ScreenImage image) => image.Prepare(new(0, 0, image.Width, image.Height), 1, (r, _, _) => r);
@@ -161,11 +262,11 @@ internal sealed class ScreenReader(ITextReader text)
     private static string Join(IReadOnlyList<TextLine> lines) =>
         string.Join(" ", lines.OrderBy(line => Math.Round(line.MiddleY / 90)).ThenBy(line => line.X).Select(line => line.Text));
 
-    /// <summary>Allows for a couple of misread letters.</summary>
+    /// <summary>Allows for one misread letter, or two in a longer name.</summary>
     internal static bool Similar(string read, string wanted)
     {
         static string Letters(string value) => string.Concat(value.Where(char.IsLetter)).ToLowerInvariant();
         string a = Letters(read), b = Letters(wanted);
-        return a.Length > 0 && AccountWalker.Distance(a, b) <= 2;
+        return a.Length > 0 && AccountWalker.Distance(a, b) <= (b.Length >= 8 ? 2 : 1);
     }
 }

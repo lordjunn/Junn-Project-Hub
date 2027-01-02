@@ -7,6 +7,8 @@ namespace JunnCardSync;
 
 internal sealed class AccountBonuses
 {
+    /// <summary>The 11-digit player ID from the profile screen.</summary>
+    public string? PlayerId { get; set; }
     /// <summary>T.G.W card level.</summary>
     public int? TgwRank { get; set; }
     public Dictionary<int, int> CharacterRanks { get; init; } = [];

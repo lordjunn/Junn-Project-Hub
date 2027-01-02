@@ -70,6 +70,39 @@ public class CaptureCheck(ITestOutputHelper output)
             lines.Add($"{file}\tcharacter rank\t{screens.CharacterRank(WindowsText.Decode(File.ReadAllBytes(Path.Combine(root, file + ".png"))))}");
         }
 
+        foreach (var file in new[] { "ref-title", "n04", "o0", "ref-news", "ref-home2", "27-home", "09-back2", "10-snap-menu", "13-character", "32-shop", "31-now", "28-profile", "46-band4", "nav" }.Where(file => File.Exists(Path.Combine(root, file + ".png"))))
+        {
+            var image = WindowsText.Decode(File.ReadAllBytes(Path.Combine(root, file + ".png")));
+            lines.Add($"{file}\tplace\t[{screens.Header(image)}]\thome {screens.IsHome(image)}\ttitle {screens.IsTitleScreen(image)}\tnews {screens.IsNewsBox(image)}\treward {screens.IsRewardBox(image)}\tid {screens.PlayerId(image)?.Length}");
+        }
+
         File.WriteAllLines(Path.Combine(root, "account-readings.tsv"), lines);
+    }
+
+    [Fact]
+    public async Task RecognisesLocalPieces()
+    {
+        var root = Environment.GetEnvironmentVariable("CARD_SYNC_CAPTURES");
+        if (string.IsNullOrEmpty(root)) return;
+        using var http = new HttpClient();
+        var icons = await CatalogClient.LoadPieceIconsAsync(http);
+        var lines = new List<string>();
+        foreach (var file in new[] { "r2", "s0", "s1", "t0", "s3", "u0" }.Where(file => File.Exists(Path.Combine(root, file + ".png"))))
+        {
+            var image = WindowsText.Decode(File.ReadAllBytes(Path.Combine(root, file + ".png")));
+            var at = new ScreenLayout(image.Width, image.Height);
+            foreach (var cell in at.PieceRows(image).SelectMany(row => row))
+            {
+                var order = icons.Select(pair => (pair.Key, d: pair.Value.Difference(image, cell, at.Scale))).OrderBy(pair => pair.d).ToArray();
+                lines.Add($"{file}\t{cell.X},{cell.Y}\tband {order[0].Key.Band} {order[0].Key.RarityName}\t{order[0].d:0.0}\t{order[1].d:0.0}");
+            }
+        }
+
+        foreach (var file in new[] { "pl_sr", "pl_mmt", "pl_bd", "pl_ikka", "r2", "s0", "s1", "s3", "t0" }.Where(file => File.Exists(Path.Combine(root, file + ".png"))))
+        {
+            lines.Add($"{file}\tselected\t{new ScreenReader(new WindowsText()).ReadPiece(WindowsText.Decode(File.ReadAllBytes(Path.Combine(root, file + ".png"))))}");
+        }
+
+        File.WriteAllLines(Path.Combine(root, "piece-readings.tsv"), lines);
     }
 }

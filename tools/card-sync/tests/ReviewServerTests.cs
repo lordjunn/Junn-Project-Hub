@@ -29,6 +29,17 @@ public sealed class ReviewServerTests : IDisposable
 
     private string At(string path, string extra = "") => $"http://{_page.Authority}{path}{_page.Query}{extra}";
 
+    /// <summary>Windows reserves many ports, so a random one is sometimes refused. The next try has to work.</summary>
+    [Fact]
+    public void StartsEvenWhenSomePortsAreRefused()
+    {
+        for (var run = 0; run < 400; run++)
+        {
+            using var server = new ReviewServer(ReadingTests.Cards, [], new(), _ => null, _folder);
+            Assert.StartsWith("http://localhost:", server.Start());
+        }
+    }
+
     [Fact]
     public async Task ServesThePageDataAndPictures()
     {

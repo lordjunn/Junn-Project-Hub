@@ -65,6 +65,24 @@ internal sealed class ScreenImage(int width, int height, byte[] pixels)
         return new ScreenImage(Width * times, Height, output);
     }
 
+    /// <summary>Average colour difference (0 to 255) between two equally large areas at different places.</summary>
+    public static double Difference(ScreenImage first, Area firstArea, ScreenImage second, Area secondArea)
+    {
+        long total = 0, count = 0;
+        for (var y = 0; y < firstArea.Bottom - firstArea.Top; y += 2)
+        {
+            for (var x = 0; x < firstArea.Right - firstArea.Left; x += 2)
+            {
+                var a = first.At((int)firstArea.Left + x, (int)firstArea.Top + y);
+                var b = second.At((int)secondArea.Left + x, (int)secondArea.Top + y);
+                total += Math.Abs(a.B - b.B) + Math.Abs(a.G - b.G) + Math.Abs(a.R - b.R);
+                count += 3;
+            }
+        }
+
+        return count == 0 ? 0 : (double)total / count;
+    }
+
     /// <summary>Average colour difference (0 to 255) between the same area of two screenshots.</summary>
     public static double Difference(ScreenImage first, ScreenImage second, Area area)
     {

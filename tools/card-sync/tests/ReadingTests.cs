@@ -61,6 +61,7 @@ public class ReadingTests
     [InlineData("77", null)]
     [InlineData("717", null)]
     [InlineData("606060", null)]
+    [InlineData("150150150", null)]
     public void ANumberShownThreeTimesMustAgree(string text, int? number) => Assert.Equal(number, TextParsing.RepeatedNumber(text, 50));
 
     [Theory]
@@ -124,6 +125,41 @@ public class ReadingTests
 
     [Fact]
     public void UnknownCardIsNotGuessed() => Assert.Null(CardMatcher.Match(CardKind.Member, "zzzz", null, Cards).Card);
+
+    [Fact]
+    public void RedBadgesShowWhatCanBeUpgraded()
+    {
+        ScreenImage Draw(params int[] places)
+        {
+            var pixels = new byte[2664 * 1200 * 4];
+            foreach (var place in places)
+            {
+                for (var y = 996; y < 1036; y++)
+                {
+                    for (var x = place - 20; x < place + 20; x++)
+                    {
+                        (pixels[(y * 2664 + x) * 4], pixels[(y * 2664 + x) * 4 + 1], pixels[(y * 2664 + x) * 4 + 2]) = (70, 45, 215);
+                    }
+                }
+            }
+
+            return new(2664, 1200, pixels);
+        }
+
+        var at = new ScreenLayout(2664, 1200);
+        Assert.Empty(at.ReadUpgrades(CardKind.Member, Draw()));
+        Assert.Equal([Upgrade.Awaken], at.ReadUpgrades(CardKind.Member, Draw(2568, 2100, 2334)));
+        Assert.Equal([Upgrade.LimitBreak], at.ReadUpgrades(CardKind.Snapshot, Draw(2543)));
+    }
+
+    [Fact]
+    public void ABirthdayCardIsNotSuggestedForAwakening()
+    {
+        var cards = Cards with { Cards = [new(CardKind.Member, 9, "Happy Birthday", "Aoi Tanaka", 20, 2, 1, 20000, 15000, 16000), .. Cards.Cards] };
+        IReadOnlyList<Upgrade> For(string title) => ReadingBuilder.Build(CardKind.Member, 0, new(title, "Lv.55/60", [], [], 1, [Upgrade.Awaken, Upgrade.Level]), cards).Upgrades;
+        Assert.Equal([Upgrade.GeneralPieces, Upgrade.Level], For("Happy Birthday Aoi Tanaka"));
+        Assert.Equal([Upgrade.Awaken, Upgrade.Level], For("Paper Lanterns Aoi Tanaka"));
+    }
 
     [Fact]
     public void TrainingComesFromTheLevelCap()

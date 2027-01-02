@@ -7,14 +7,18 @@ A Windows app that reads your BanG Dream! Our Notes cards from an Android phone'
 1. On the phone, turn on USB debugging and approve the PC. Some phones switch it off when replugged, so check it again if the phone is not found. Windows may also need the phone maker's USB driver.
 2. Set the game's text to English and turn on Do Not Disturb.
 3. Extract the ZIP and run `JunnCardSync.exe`.
-4. Choose what to read. Each step says which screen to open first:
+4. Let Card Sync open the game's screens for you, or answer `n` to open them yourself. It starts the game if needed. If it meets a screen it does not know, it stops and tells you what to open.
+5. Choose **Everything**, or only the parts you want:
+   - **Player ID**
    - **Member cards** and **Snapshots**: all cards or a number of cards, with optional video for Haneoka's own importer
    - **T.G.W card level**
    - **Character ranks**, with or without **bonds**
-5. Choose **Check the results and save the JSON**. Fix anything marked on the page that opens, type your 11-digit player ID, save, and press **Copy JSON**.
-6. In Haneoka's Team Builder, choose **Import**, then **Paste JSON, a code or a card list**. Its **Import JSON** file button did nothing when this was written. If you only read some of your cards, choose **Merge ownership**.
+6. Choose **Check the results and save the JSON**. Fix anything under **To check**, save, and press **Copy JSON**. The left and right arrow keys change pages.
+7. In Haneoka's Team Builder, choose **Import**, then **Paste JSON, a code or a card list**. Its **Import JSON** file button did nothing when this was written. If you only read some of your cards, choose **Merge ownership**.
 
-Leave the phone alone while it works. Press `Q` in the app to stop. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
+After members and snapshots, the app lists the cards the game marks as ready to awaken, limit break or level up. It can also check that an Awaken mark is not only there because of general pieces. It never upgrades anything for you.
+
+Leave the phone alone while it works. Everything together takes about 20 minutes. Press `Q` in the app to stop. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
 
 If a character has a reward waiting (a red `!`), the game claims it by itself when the page opens. The app closes that message and tells you.
 
@@ -22,7 +26,7 @@ Files are saved in a `Captures` folder beside the app. They include screenshots 
 
 ## Limits
 
-- Screen positions were measured on one phone, an HONOR 200 (2664 x 1200). Other screen shapes are scaled from it and may miss; the app warns you.
+- Screen positions were measured on one phone, an HONOR 200 (2664 x 1200). Other screen shapes are scaled from it and may miss; the app warns you, and leaves opening the screens to you.
 - Videos are split into parts of about 140 seconds because Android stops a recording at 180. Haneoka takes one video at a time.
 - A file named `-incomplete` ended early and may be missing cards.
 

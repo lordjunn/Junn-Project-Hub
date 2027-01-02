@@ -24,15 +24,6 @@ internal static class Program
 
             var phone = AdbPhone.Connect(adb, ChooseDevice);
             Console.WriteLine("Phone connected.");
-            if (!phone.IsGameInFront())
-            {
-                Pause("Open BanG Dream! Our Notes on the phone, then press Enter.");
-                if (!phone.IsGameInFront())
-                {
-                    Console.WriteLine("The game is not in front yet. Each step checks again before it taps anything.");
-                }
-            }
-
             Console.Write("Game server: Global, or Japan? [G/j]: ");
             var server = IsAnswer("j") ? "jp" : "intl";
             Console.WriteLine("Loading the public card list from Haneoka...");
@@ -43,7 +34,8 @@ internal static class Program
 
             var folder = CreateOutputDirectory();
             Console.WriteLine($"Files will be saved in {folder}");
-            var session = new Session(phone, catalog, folder);
+            var session = new Session(phone, catalog, http, folder);
+            session.Prepare();
             session.Menu();
             return 0;
         }
@@ -55,12 +47,62 @@ internal static class Program
         }
     }
 
-    private sealed class Session(AdbPhone phone, Catalog catalog, string folder)
+    private sealed class Session(AdbPhone phone, Catalog catalog, HttpClient http, string folder)
     {
         private readonly ScreenReader _reader = new(new WindowsText());
         private readonly Dictionary<CardKind, CardCollector> _cards = [];
         private readonly AccountBonuses _bonuses = new();
         private readonly List<string> _recordings = [];
+        private bool _opensScreens;
+        private AccountScreens Screens => new(_reader);
+        private GameNavigator Navigator => new(phone, Screens, Thread.Sleep, message => Console.WriteLine("  " + message));
+
+        /// <summary>Starts the game if needed and finds out whether the app may open its screens by itself.</summary>
+        public void Prepare()
+        {
+            Console.Write("Let Card Sync open the game's screens for you? [Y/n]: ");
+            _opensScreens = !IsAnswer("n");
+            if (!_opensScreens)
+            {
+                return;
+            }
+
+            if (!phone.IsGameInFront())
+            {
+                Console.WriteLine("Opening BanG Dream! Our Notes. Leave the phone alone.");
+                phone.OpenGame();
+                for (var check = 0; check < 15 && !phone.IsGameInFront(); check++)
+                {
+                    Thread.Sleep(1000);
+                }
+            }
+
+            if (Navigator.GoTo(Place.Home, StopPressed, GameNavigator.StartPatience))
+            {
+                Console.WriteLine("The game is ready.");
+                return;
+            }
+
+            Pause("The game's Home screen was not reached. Close any message on the phone, go to Home, then press Enter.");
+        }
+
+        /// <summary>Opens a screen, or asks the user to when that is off or did not work.</summary>
+        private void Open(Func<bool> open, string byHand)
+        {
+            if (_opensScreens && phone.IsGameInFront())
+            {
+                Console.WriteLine("Opening the screen. Leave the phone alone.");
+                if (open())
+                {
+                    return;
+                }
+
+                Console.WriteLine("Card Sync could not get there by itself.");
+            }
+
+            Pause(byHand + " Then press Enter.");
+            RequireGame();
+        }
 
         public void Menu()
         {
@@ -68,12 +110,14 @@ internal static class Program
             {
                 Console.WriteLine($"""
 
-                    1  Member cards                 {Count(CardKind.Member)}
-                    2  Snapshots                    {Count(CardKind.Snapshot)}
+                    1  Everything below, one after another
+                    2  Player ID                    {(_bonuses.PlayerId is not null ? "[read]" : "")}
                     3  T.G.W card level             {(_bonuses.TgwRank is { } tgw ? $"[{tgw}]" : "")}
                     4  Character ranks              {(_bonuses.CharacterRanks.Count > 0 ? $"[{_bonuses.CharacterRanks.Count} read]" : "")}
                     5  Character ranks and bonds    {(_bonuses.BondRanks.Count > 0 ? $"[{_bonuses.BondRanks.Count} bonds read]" : "")}
-                    6  Check the results and save the JSON
+                    6  Member cards                 {Count(CardKind.Member)}
+                    7  Snapshots                    {Count(CardKind.Snapshot)}
+                    8  Check the results and save the JSON
                     Q  Quit
                     """);
                 Console.Write("Choose: ");
@@ -82,12 +126,14 @@ internal static class Program
                 {
                     switch (choice)
                     {
-                        case "1": Cards(CardKind.Member, "Member List", "members"); break;
-                        case "2": Cards(CardKind.Snapshot, "Snapshot List", "snapshots"); break;
+                        case "1": Everything(); break;
+                        case "2": PlayerId(); break;
                         case "3": Tgw(); break;
                         case "4": Account(false); break;
                         case "5": Account(true); break;
-                        case "6": Review(); break;
+                        case "6": Cards(CardKind.Member, AskForVideo(), AskForLimit(), AskForPieces()); break;
+                        case "7": Cards(CardKind.Snapshot, AskForVideo(), AskForLimit(), false); break;
+                        case "8": Review(); break;
                         case "q" or null: return;
                     }
                 }
@@ -98,31 +144,79 @@ internal static class Program
             }
         }
 
+        private void Everything()
+        {
+            Console.Write("Include all bonds? This adds about 7 minutes. [Y/n]: ");
+            var bonds = !IsAnswer("n");
+            var video = AskForVideo();
+            var pieces = AskForPieces();
+            var clock = Stopwatch.StartNew();
+            foreach (var step in new Action[] { PlayerId, Tgw, () => Account(bonds), () => Cards(CardKind.Member, video, null, pieces), () => Cards(CardKind.Snapshot, video, null, false) })
+            {
+                try
+                {
+                    step();
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or IOException or TimeoutException)
+                {
+                    Console.WriteLine($"That step stopped: {exception.Message} Going on to the next one.");
+                }
+            }
+
+            Console.WriteLine($"Finished in {clock.Elapsed.TotalMinutes:0} minutes.");
+            Review();
+        }
+
+        private static bool AskForVideo()
+        {
+            Console.Write("Also record video for Haneoka's own importer? [y/N]: ");
+            return IsAnswer("y");
+        }
+
+        private bool AskForPieces()
+        {
+            if (!_opensScreens)
+            {
+                return false;
+            }
+
+            Console.Write("When the game marks a member as ready to awaken, check that it is not only because of general pieces? About 25 seconds. [Y/n]: ");
+            return !IsAnswer("n");
+        }
+
+        private static int? AskForLimit()
+        {
+            Console.Write("How many cards? Press Enter for all cards: ");
+            var answer = Console.ReadLine()?.Trim();
+            return string.IsNullOrEmpty(answer) ? null
+                : int.TryParse(answer, out var number) && number is > 0 and <= CardWalker.MostCards ? number
+                : throw new InvalidOperationException($"Type a number from 1 to {CardWalker.MostCards}.");
+        }
+
+        private void PlayerId()
+        {
+            Open(() => Navigator.GoTo(Place.Profile, StopPressed), "On Home, tap your name at the top left so Player Information shows.");
+            var image = phone.Capture();
+            var id = Screens.Shows(image, "Profile") ? Screens.PlayerId(image) : null;
+            _bonuses.PlayerId = id ?? _bonuses.PlayerId;
+            Console.WriteLine(id is null ? "The player ID was not read. You can type it on the correction page." : "Player ID read.");
+        }
+
         private string Count(CardKind kind) => _cards.TryGetValue(kind, out var cards) ? $"[{cards.Readings.Count} read, {cards.Readings.Count(card => card.Notes.Count > 0)} to check]" : "";
 
-        private void Cards(CardKind kind, string listName, string fileName)
+        private void Cards(CardKind kind, bool record, int? limit, bool countPieces)
         {
-            Console.Write("Also record video for Haneoka's own importer? [Y/n]: ");
-            var record = !IsAnswer("n");
+            var (place, listName, fileName) = kind == CardKind.Member ? (Place.MemberList, "Member List", "members") : (Place.SnapshotList, "Snapshot List", "snapshots");
             if (record)
             {
-                Pause($"Open the {listName} on the phone, scrolled to the top, then press Enter.");
-                RequireGame();
+                // Going through the Band menu puts the list back at its top.
+                Open(() => Navigator.GoTo(Place.Band, StopPressed) && Navigator.GoTo(place, StopPressed), $"Open the {listName} on the phone, scrolled to the top.");
                 RecordList(fileName + "-list");
             }
 
             var header = ScreenReader.HeaderFor(kind);
-            Pause($"Open the first card so its {header} screen shows, then press Enter.");
-            RequireGame();
+            Open(() => Navigator.OpenFirstCard(kind, StopPressed), $"Open the first card so its {header} screen shows.");
             WarnAboutShape();
-            Console.Write("How many cards? Press Enter for all cards: ");
-            var answer = Console.ReadLine()?.Trim();
-            int? limit = null;
-            if (!string.IsNullOrEmpty(answer))
-            {
-                limit = int.TryParse(answer, out var number) && number is > 0 and <= CardWalker.MostCards ? number : throw new InvalidOperationException($"Type a number from 1 to {CardWalker.MostCards}.");
-            }
-
             Console.WriteLine("Going through the cards. Leave the phone alone; press Q here to stop.");
             var collector = new CardCollector(phone, _reader, catalog, folder, Thread.Sleep);
             var recorder = record ? Recorder(fileName + "-details") : null;
@@ -146,6 +240,12 @@ internal static class Program
 
             ReadingBuilder.FlagRepeats(collector.Readings);
             _cards[kind] = collector;
+            if (countPieces)
+            {
+                CheckPieces(collector.Readings);
+            }
+
+            ShowUpgrades(collector.Readings);
             Console.WriteLine(result.End switch
             {
                 WalkEnd.BackAtFirstCard => $"Done: back at the first card after {result.Cards} cards.",
@@ -157,10 +257,50 @@ internal static class Program
             });
         }
 
+        /// <summary>An Awaken badge can come from general or band pieces, so those are counted when there is one.</summary>
+        private void CheckPieces(IReadOnlyList<CardReading> readings)
+        {
+            var wanted = UpgradeCheck.Wanted(readings, catalog);
+            if (wanted.Count == 0)
+            {
+                return;
+            }
+
+            Console.WriteLine("Checking whether the Awaken badges only come from general pieces.");
+            try
+            {
+                var counts = Navigator.GoTo(Place.Pieces, StopPressed)
+                    ? new PieceWalker(phone, Screens, CatalogClient.LoadPieceIconsAsync(http).GetAwaiter().GetResult(), Thread.Sleep).Count(wanted, StopPressed)
+                    : null;
+                if (counts is not null)
+                {
+                    UpgradeCheck.Apply(readings, counts, catalog);
+                    return;
+                }
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+            {
+            }
+
+            Console.WriteLine("The pieces could not be read, so the badges are shown as they are.");
+        }
+
+        /// <summary>Tells the user what the game marks as ready. Card Sync never presses these buttons itself.</summary>
+        private void ShowUpgrades(IReadOnlyList<CardReading> readings)
+        {
+            foreach (var (upgrade, words) in new[] { (Upgrade.Awaken, "can be awakened"), (Upgrade.LimitBreak, "can be limit broken"), (Upgrade.Level, "can be levelled up"), (Upgrade.GeneralPieces, "marked, but your general pieces alone could explain it, so check in the game") })
+            {
+                var ready = readings.Where(reading => reading.Upgrades.Contains(upgrade)).ToArray();
+                if (ready.Length > 0)
+                {
+                    Console.WriteLine($"{ready.Length} {words}: {string.Join(", ", ready.Select(reading => reading.CardId is { } id && catalog.Find(reading.Kind, id) is { } card ? $"{card.Title} ({card.Name})" : $"card {reading.Index + 1}"))}");
+                }
+            }
+        }
+
         private void Tgw()
         {
-            Pause("Open Home > Shop > T.G.W card (bottom left), then press Enter.");
-            RequireGame();
+            Open(() => Navigator.GoTo(Place.TgwCard, StopPressed), "Open Home > Shop > T.G.W card (bottom left).");
             var image = phone.Capture();
             var screens = new AccountScreens(_reader);
             var rank = screens.Shows(image, "T.G.W CARD") ? screens.TgwRank(image) : null;
@@ -170,8 +310,7 @@ internal static class Program
 
         private void Account(bool withBonds)
         {
-            Pause("Open Band > Character, so the five band tabs show, then press Enter.");
-            RequireGame();
+            Open(() => Navigator.GoTo(Place.CharacterList, StopPressed), "Open Band > Character, so the five band tabs show.");
             WarnAboutShape();
             Console.WriteLine("Going through the characters. Leave the phone alone; press Q here to stop.");
             var stopped = false;

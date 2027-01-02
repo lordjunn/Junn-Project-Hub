@@ -1,5 +1,12 @@
 namespace JunnCardSync;
 
+/// <summary>
+/// What the game marks as possible right now, with a red "!" on a card's buttons. Training and skills are left out:
+/// they only need common materials, so nearly every card has them. An Awaken badge can also come from general or band
+/// pieces instead of the card's own. That is kept apart, and a birthday card starts there until its pieces are counted.
+/// </summary>
+internal enum Upgrade { Awaken, LimitBreak, Level, GeneralPieces }
+
 /// <summary>One card as read from the screen. Values are null when they could not be read.</summary>
 internal sealed class CardReading
 {
@@ -13,19 +20,30 @@ internal sealed class CardReading
     public int? Rank { get; set; }
     public int? LiveSkill { get; set; }
     public int? GekisoSkill { get; set; }
+    /// <summary>Only for showing to the user. Card Sync never upgrades anything.</summary>
+    public IReadOnlyList<Upgrade> Upgrades { get; set; } = [];
+    /// <summary>General and band pieces the player has for this card, when they were counted.</summary>
+    public int? OtherPieces { get; set; }
+    public int? NeededPieces { get; set; }
     public bool Skip { get; set; }
     public List<string> Notes { get; init; } = [];
 }
 
 internal sealed record ScreenText(
-    string Title, string LevelRow, IReadOnlyList<TextLine> Powers, IReadOnlyList<TextLine> Skills, int? AwakeningPetals);
+    string Title, string LevelRow, IReadOnlyList<TextLine> Powers, IReadOnlyList<TextLine> Skills, int? AwakeningPetals, IReadOnlyList<Upgrade>? Upgrades = null);
 
 internal static class ReadingBuilder
 {
+    private const int BirthdayRarity = 20;
+
     public static CardReading Build(CardKind kind, int index, ScreenText text, Catalog catalog)
     {
         var match = CardMatcher.Match(kind, text.Title, TextParsing.Powers(text.Powers), catalog);
-        var reading = new CardReading { Kind = kind, Index = index, CardId = match.Card?.Id };
+        var reading = new CardReading
+        {
+            Kind = kind, Index = index, CardId = match.Card?.Id,
+            Upgrades = [.. (text.Upgrades ?? []).Select(upgrade => upgrade == Upgrade.Awaken && match.Card?.Rarity == BirthdayRarity ? Upgrade.GeneralPieces : upgrade)]
+        };
         if (!match.Certain)
         {
             reading.Notes.Add(match.Reason);

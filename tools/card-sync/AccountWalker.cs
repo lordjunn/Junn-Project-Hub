@@ -16,7 +16,7 @@ internal interface IAccountScreens
     BondPage? Bond(ScreenImage image);
 }
 
-internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens
+internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens, IGameScreens, IPieceScreens
 {
     public const int MostRank = 50, MostTgw = 21;
     private static ScreenLayout At(ScreenImage image) => new(image.Width, image.Height);
@@ -25,6 +25,29 @@ internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens
     public bool IsRewardBox(ScreenImage image) => ScreenReader.Similar(reader.ReadPlain(image, At(image).RewardTitle), "Claim Rewards");
     public string CharacterName(ScreenImage image) => reader.ReadPlain(image, At(image).CharacterName);
     public int? CharacterRank(ScreenImage image) => reader.ReadRank(image, At(image).CharacterRank, At(image).CharacterNumber, MostRank);
+    public string Header(ScreenImage image) => reader.ReadHeader(image);
+
+    /// <summary>The scene on Home changes, so it is recognised by its fixed parts: the labels along the bottom and the rank badge.</summary>
+    public bool IsHome(ScreenImage image)
+    {
+        var labels = reader.ReadWhite(image, At(image).HomeLabels, 2).ToUpperInvariant();
+        var found = new[] { "GACHA", "SHOP", "STORY", "BAND" }.Count(labels.Contains);
+        return found >= 2 || (found == 1 && reader.ReadWhite(image, At(image).HomeRank, 2).Contains("RANK", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public bool IsTitleScreen(ScreenImage image) => new byte[] { 205, 230, 180 }.Any(limit => ScreenReader.Similar(reader.ReadWhite(image, At(image).TitleText, 2, limit), "TAP TO START"));
+
+    public bool IsNewsBox(ScreenImage image) => ScreenReader.Similar(reader.ReadWhite(image, At(image).NewsTitle, 2), "News") && reader.ReadPlain(image, At(image).NewsCloseText).Contains("Close", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsMenu(ScreenImage image) => ScreenReader.Similar(reader.ReadPlain(image, At(image).MenuTitle), "Menu");
+
+    /// <summary>Items is open on its Piece tab: the selected item is a member, band or universal piece.</summary>
+    public bool IsPieceList(ScreenImage image) => Shows(image, "Items") && reader.ReadPlain(image, At(image).PieceType).Contains("Piece", StringComparison.OrdinalIgnoreCase);
+
+    public (string Name, int Count)? SelectedPiece(ScreenImage image) => reader.ReadPiece(image);
+
+    public string? PlayerId(ScreenImage image) => reader.ReadPlayerId(image);
+
     public int? TgwRank(ScreenImage image) => reader.ReadRank(image, At(image).TgwRank, null, MostTgw);
 
     public BondPage? Bond(ScreenImage image)

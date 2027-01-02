@@ -5,14 +5,17 @@ namespace JunnCardSync;
 internal enum CardKind { Member, Snapshot }
 
 internal sealed record CatalogCard(
-    CardKind Kind, int Id, string Title, string Name, int Rarity, int LevelGroup, int RankGroup, int Pfm, int Tec, int Vis);
+    CardKind Kind, int Id, string Title, string Name, int Rarity, int LevelGroup, int RankGroup, int Pfm, int Tec, int Vis)
+{
+    public int CharacterId { get; init; }
+}
 
 internal sealed record LevelRow(int Group, int Level, long Exp);
 
 /// <summary>A growth stage and the level cap it unlocks. Key is rarity for members, rank group for snapshots.</summary>
 internal sealed record CapRow(int Key, int Stage, int Cap);
 
-internal sealed record Character(int Id, string Name);
+internal sealed record Character(int Id, string Name, int Band = 0);
 
 internal sealed record Bond(int Id, int First, int Second)
 {
@@ -33,6 +36,9 @@ internal sealed record Catalog(
     /// <summary>EXP at which each character rank and bond rank starts.</summary>
     public IReadOnlyDictionary<int, long> CharacterRankExp { get; init; } = new Dictionary<int, long>();
     public IReadOnlyDictionary<int, long> BondRankExp { get; init; } = new Dictionary<int, long>();
+
+    /// <summary>Pieces needed to reach each awakening stage.</summary>
+    public IReadOnlyDictionary<int, int> AwakenPieces { get; init; } = new Dictionary<int, int>();
 
     public CatalogCard? Find(CardKind kind, int id) => Cards.FirstOrDefault(card => card.Kind == kind && card.Id == id);
 
@@ -76,7 +82,7 @@ internal static class CatalogClient
         var characters = new List<Character>();
         await foreach (var value in ReadAll(http, "characters", server, cancel))
         {
-            characters.Add(new(value.GetProperty("characterId").GetInt32(), English(value.GetProperty("characterName"))));
+            characters.Add(new(value.GetProperty("characterId").GetInt32(), English(value.GetProperty("characterName")), value.TryGetProperty("bandId", out var band) && band.ValueKind == JsonValueKind.Number ? band.GetInt32() : 0));
         }
 
         var bonds = new List<Bond>();
@@ -93,6 +99,19 @@ internal static class CatalogClient
         return ParseGrowth(growth.RootElement, cards) with { Characters = characters, Bonds = bonds };
     }
 
+    /// <summary>The public pictures of all general and band pieces.</summary>
+    public static async Task<IReadOnlyDictionary<GeneralPiece, PieceIcon>> LoadPieceIconsAsync(HttpClient http)
+    {
+        var icons = new Dictionary<GeneralPiece, PieceIcon>();
+        foreach (var piece in GeneralPiece.All)
+        {
+            var picture = await http.GetByteArrayAsync($"https://haneoka.org/assets/intl/Assets/AddressableResources/Item/piece/item_icon_piece_{piece.Picture:000}.png");
+            icons[piece] = new PieceIcon(WindowsText.Decode(picture, transparency: true));
+        }
+
+        return icons;
+    }
+
     internal static CatalogCard ParseCard(CardKind kind, JsonElement value)
     {
         var member = kind == CardKind.Member;
@@ -107,7 +126,10 @@ internal static class CatalogClient
             value.GetProperty(member ? "memberCardRankGroup" : "supportCardRankGroup").GetInt32(),
             raw.GetProperty("_performancePowerMax").GetInt32(),
             raw.GetProperty("_technicPowerMax").GetInt32(),
-            raw.GetProperty("_visualPowerMax").GetInt32());
+            raw.GetProperty("_visualPowerMax").GetInt32())
+        {
+            CharacterId = value.TryGetProperty("characterId", out var character) && character.ValueKind == JsonValueKind.Number ? character.GetInt32() : 0
+        };
     }
 
     internal static Catalog ParseGrowth(JsonElement root, IReadOnlyList<CatalogCard> cards)
@@ -126,7 +148,8 @@ internal static class CatalogClient
             Caps(root.GetProperty("supportCardRanks"), "_group", "_rank"))
         {
             CharacterRankExp = Ranks(root.GetProperty("characterRanks")),
-            BondRankExp = Ranks(root.GetProperty("friendshipRanks"))
+            BondRankExp = Ranks(root.GetProperty("friendshipRanks")),
+            AwakenPieces = root.GetProperty("memberCardRanks").EnumerateArray().Select(row => row.GetProperty("raw")).ToDictionary(raw => Int(raw, "_rank"), raw => Int(raw, "_requiredRankUpItemCount"))
         };
     }
 

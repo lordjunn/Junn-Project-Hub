@@ -31,13 +31,14 @@ internal sealed class WindowsText : ITextReader
         }).ToArray();
     }
 
-    public static ScreenImage Decode(byte[] png)
+    /// <summary>Decodes a picture. Transparency is only needed for piece icons; a screenshot has none.</summary>
+    public static ScreenImage Decode(byte[] png, bool transparency = false)
     {
         using var stream = new InMemoryRandomAccessStream();
         stream.WriteAsync(png.AsBuffer()).AsTask().GetAwaiter().GetResult();
         stream.Seek(0);
         var decoder = BitmapDecoder.CreateAsync(stream).AsTask().GetAwaiter().GetResult();
-        var data = decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)
+        var data = decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, transparency ? BitmapAlphaMode.Straight : BitmapAlphaMode.Ignore, new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)
             .AsTask().GetAwaiter().GetResult();
         return new ScreenImage((int)decoder.PixelWidth, (int)decoder.PixelHeight, data.DetachPixelData()) { Png = png };
     }
