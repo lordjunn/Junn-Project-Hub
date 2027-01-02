@@ -157,6 +157,7 @@ internal sealed class Session(
         {
             Merge(found.BandItems, _bonuses.BandItems);
             _bonuses.ReadyBandItems.UnionWith(found.ReadyBandItems);
+            board.Ready(Part.BandItems, UpgradeList.BandItems(_bonuses.ReadyBandItems, Cards));
             Report();
             if (_bonuses.BandItems.Count > 0)
             {
@@ -255,7 +256,7 @@ internal sealed class Session(
 
         if (collector.Readings.Count > 0)
         {
-            ShowUpgrades(kind, collector.Readings);
+            board.Ready(PartOf(kind), UpgradeList.Cards(PartOf(kind), collector.Readings, Cards));
         }
 
         var complete = result.End is WalkEnd.BackAtFirstCard or WalkEnd.LimitReached;
@@ -301,22 +302,6 @@ internal sealed class Session(
         }
 
         board.Say("The pieces could not be read, so the badges are shown as they are.", warn: true);
-    }
-
-    /// <summary>Tells the user what the game marks as ready. Card Sync never presses these buttons itself.</summary>
-    private void ShowUpgrades(CardKind kind, IReadOnlyList<CardReading> readings)
-    {
-        var lines = new List<ReadyLine>();
-        foreach (var (upgrade, words) in new[] { (Upgrade.Awaken, "can be awakened"), (Upgrade.LimitBreak, "can be limit broken"), (Upgrade.Level, "can be levelled up"), (Upgrade.GeneralPieces, "marked, but your general pieces alone could explain it, so check in the game") })
-        {
-            var ready = readings.Where(reading => reading.Upgrades.Contains(upgrade)).ToArray();
-            if (ready.Length > 0)
-            {
-                lines.Add(new(PartOf(kind), $"{ready.Length} {words}", string.Join(", ", ready.Select(reading => reading.CardId is { } id && Cards.Find(reading.Kind, id) is { } card ? $"{card.Title} ({card.Name})" : $"card {reading.Index + 1}")), upgrade != Upgrade.GeneralPieces));
-            }
-        }
-
-        board.Ready(PartOf(kind), lines);
     }
 
     private void RecordList(string name)

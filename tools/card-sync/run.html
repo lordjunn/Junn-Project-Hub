@@ -304,7 +304,7 @@ function drawRun() {
 	$('shot-box').hidden = Boolean(asked) || !state.running || !state.picture;
 	drawShot();
 	$('parts').replaceChildren(...state.parts.map(partRow));
-	$('ready-box').hidden = state.running || !state.ready.length;
+	$('ready-box').hidden = !state.ready.length || Boolean(asked);
 	$('ready').replaceChildren(...state.ready.map((line) => make('li', {}, make('span', { className: line.sure ? 'good' : 'warn', textContent: `${line.words}: ` }), line.names)));
 	$('video-box').hidden = state.running || !state.recordings.length;
 	$('videos').replaceChildren(...state.recordings.map((path) => make('li', { textContent: path })));
