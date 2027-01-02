@@ -135,6 +135,7 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 - The game's layout follows one rule. Its scale is the smaller of height / 1080 and width / 1920. Each part is anchored to the left, middle or right, and to the top, middle or bottom, so height left over on a squarer screen goes between them. Only the title screen's start text and the player ID sit in between.
 - On the phone the game keeps 100 pixels free on the left for the camera, which also moves the middle. A tablet has no such gap.
 - Card lists and the Piece list fit fewer columns on a 16:10 screen, so the first card's place depends on the number of columns.
+- Short titles such as "Shop" are often misread. Compare each reading with the titles the game has, and keep trying until one fits.
 - Recognition often reads the slash in `7/21` as a 1. Knowing the highest value, 21, makes `7121` readable.
 - On a bond page, the small arrows beside the names open that character's page. They do not change the pair.
 - Notification banners cover the title bar, so check the screen before every tap.
@@ -163,7 +164,8 @@ Tried on an HONOR 200 phone (2664 x 1200), Global server, game text in English:
 - Videos were saved at full resolution in parts of up to 146 seconds.
 - The correction page was used in a browser at desktop and phone widths.
 - JSONs from the evening before were pasted into Haneoka's Team Builder, which took all members, snapshots, the T.G.W card level and, once EXP was included, all 25 character ranks.
-- Band items were added later that day: 25 of 25 read on the phone, the same levels as on the tablet.
+- That afternoon the version with band items and tablet support ran "Everything" in 20 minutes without help. Every value was the same as in the tablet's file: 77 members, 87 snapshots, 25 character ranks, 50 bonds, 25 band items and the T.G.W card level.
+- A first try of that run stopped at the shop, because the title "Shop" was read as "snoo". The app now tries more ways until it reads a title it knows.
 - After the daily reset the app went past a "TAP TO NEXT" notice and the news by itself. Its Skip for the trailer was only checked on screenshots.
 - Login bonus screens have not been met; the app would stop and ask.
 

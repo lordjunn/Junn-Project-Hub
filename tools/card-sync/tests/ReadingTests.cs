@@ -166,6 +166,20 @@ public class ReadingTests
     [InlineData("RANK", null)]
     public void ARankNextToItsHighestValueIsRead(string text, int? rank) => Assert.Equal(rank, TextParsing.RankOutOf(text, 21));
 
+    private sealed class Recited(params string[] readings) : ITextReader
+    {
+        private int _next;
+        public IReadOnlyList<TextLine> Read(ScreenImage image) => _next < readings.Length && readings[_next++] is { Length: > 0 } text ? [new(text, 0, 0, 10, 10)] : [];
+    }
+
+    [Theory]
+    [InlineData(new[] { "snoo", "", "gnoo", "Snop" }, "Snop")]
+    [InlineData(new[] { "Member List" }, "Member List")]
+    [InlineData(new[] { "", "Achievements", "Achievernents" }, "Achievements")]
+    [InlineData(new string[0], "")]
+    public void TheFirstReadingThatIsARealTitleWins(string[] readings, string header) =>
+        Assert.Equal(header, new ScreenReader(new Recited(readings)).ReadHeader(new(2664, 1200, new byte[2664 * 1200 * 4])));
+
     /// <summary>Places measured on a Galaxy Tab S7 FE, which shows the same game on a 16:10 screen.</summary>
     [Fact]
     public void PlacesFollowTheShapeOfATablet()

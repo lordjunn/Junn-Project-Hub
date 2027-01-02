@@ -7,6 +7,12 @@ internal sealed class ScreenReader(ITextReader text)
     private static Func<byte, byte, byte, byte> WhiteText(byte limit) => (r, g, b) => Math.Min(r, Math.Min(g, b)) > limit ? (byte)0 : (byte)255;
     private static readonly Func<byte, byte, byte, byte> Inverted = (r, g, b) => (byte)(255 - (r * 299 + g * 587 + b * 114) / 1000);
 
+    private static readonly string[] KnownHeaders =
+    [
+        "Band", "Member List", "Snapshot List", "Character", "Shop", "T.G.W CARD", "Profile", "Items", BandItemWalker.Header,
+        "Member Details", "Snapshot Details", AccountWalker.DetailsHeader, AccountWalker.BondsHeader
+    ];
+
     public static string HeaderFor(CardKind kind) => kind == CardKind.Member ? "Member Details" : "Snapshot Details";
 
     public bool HasHeader(ScreenImage image, string header) => Similar(ReadHeader(image), header);
@@ -19,13 +25,27 @@ internal sealed class ScreenReader(ITextReader text)
             return "";
         }
 
-        // A short title such as "Shop" is sometimes skipped at one size and read at another.
+        // A short title such as "Shop" is often skipped or read as "snoo", so the first reading that is a real title wins.
         Func<IReadOnlyList<TextLine>>[] ways =
         [
             () => White(image, layout, layout.Header, 2, 205), () => White(image, layout, layout.Header, 3, 205),
-            () => Plain(image, layout, layout.Header, 2), () => Plain(image, layout, layout.Header, 3)
+            () => Plain(image, layout, layout.Header, 2), () => Plain(image, layout, layout.Header, 3),
+            () => White(image, layout, layout.Header, 1.5, 160), () => Plain(image, layout, layout.Header, 1.5), () => White(image, layout, layout.Header, 2, 160),
+            () => White(image, layout, layout.Header, 1, 205), () => Plain(image, layout, layout.Header, 2.5), () => White(image, layout, layout.Header, 3, 160)
         ];
-        return ways.Select(read => Join(read())).FirstOrDefault(read => read.Any(char.IsLetter)) ?? "";
+        string? first = null;
+        foreach (var way in ways)
+        {
+            var read = Join(way());
+            if (KnownHeaders.Any(header => Similar(read, header)))
+            {
+                return read;
+            }
+
+            first ??= read.Any(char.IsLetter) ? read : null;
+        }
+
+        return first ?? "";
     }
 
     public ScreenText ReadCard(CardKind kind, ScreenImage image, Catalog catalog)
