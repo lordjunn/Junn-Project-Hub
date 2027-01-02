@@ -72,7 +72,7 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 - **Upgrade suggestions:** a red `!` on a card's buttons shows that it can be awakened, limit broken or levelled up. An Awaken badge can also come from general or band pieces. The app can read those counts at the top of Items > Piece and compare them with what the next stage needs: 60, 120, 180 or 240. If they do not cover it, the card's own pieces are behind the badge and the card is suggested. If they do, it is only flagged, because its own pieces may or may not be enough. This check is optional and takes about 25 seconds. The app only tells the user. Training and skills are left out, because nearly every card has those badges.
 - **EXP:** Haneoka keeps the higher EXP when merging, so the JSON holds the EXP that the level starts at, not the level itself.
 - **Characters:** the next arrow loops within one band, so the app goes through the five band tabs. Opening a character can make the game claim a waiting reward by itself; the app closes only that box and says so.
-- **Band items:** the app only taps the five band tabs and reads the names and levels on each page. It finds the columns by the word "Enhance" on their buttons, but never presses those. The level is white with a purple outline over the instrument, so everything outside the outline is removed first. Two readings must agree, otherwise the level stays empty. Each level adds 0.1% to the whole band, and Haneoka works that out itself. A red `!` on an item's button means it can be upgraded, and the app lists those. No item had one yet, so that part has only automated tests.
+- **Band items:** the app only taps the five band tabs and reads the names and levels on each page. It finds the columns by the word "Enhance" on their buttons, but never presses those. The level is white with a purple outline over the instrument, so everything outside the outline is removed first. Two readings must agree, otherwise the level stays empty. Each level adds 0.1% to the whole band, and Haneoka works that out itself. A red `!` on an item's button means it can be upgraded, and the app lists those. On the tablet it listed exactly the 15 of 25 items that had one.
 - **Single digits:** Windows' text recognition skips a digit that stands alone, so such a number is shown to it three times in a row, and a lone 1 is recognised by its narrow shape.
 - **List end:** card badges glow while the list is still, so small changes are ignored when looking for the end.
 - **Files:** captures are saved beside the app, not in Documents, because OneDrive often uploads that folder.
@@ -217,6 +217,8 @@ Then everything was read from the new page on the same phone, in 20 minutes 36 a
 The Galaxy Tab S7 FE did the same from the new page in 25 minutes 17, starting from a closed game and without help. Its JSON has the same values as the phone's.
 
 A later run of only the member cards on the tablet took 6 minutes 54. The page listed the one card that had been made ready on purpose under "can be awakened", and the two birthday cards on the line for general pieces.
+
+The order was changed on the tablet too. Snapshots, band items and the player ID were chosen and dragged into that order, and only those three were read, in that order. Before that run the tablet had not allowed this PC. The page said so, and went on by itself once it was allowed.
 
 Not tried yet:
 
