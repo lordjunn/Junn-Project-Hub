@@ -51,8 +51,8 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 
 | Data | How | Goes to Haneoka through |
 |---|---|---|
-| Member: card, level, training, awakening, LIVE skill, GEKISO skill | Member Details, card by card | JSON. A list video gave only the card, level and awakening |
-| Snapshot: card, level, limit break | Snapshot Details, card by card | JSON. Snapshot videos have not been tried |
+| Member: card, level, training, awakening, LIVE skill, GEKISO skill | Member Details, card by card | JSON. A list video gives only the card, level and awakening |
+| Snapshot: card, level, limit break | Snapshot Details, card by card | JSON, or a list video |
 | Player ID | Profile | JSON |
 | T.G.W card level | Shop > T.G.W card | JSON |
 | Band items, such as Tomori's Mic | Band > Band Enhance, one page per band | JSON |
@@ -88,19 +88,22 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 
 ## Videos in Haneoka
 
-Use the JSON. A video of the member list is a partial alternative: it carries no T.G.W card level, ranks, bonds or band items, and training and skill levels were not seen in its preview.
+Use the JSON. The list videos are a good alternative for card levels only: Haneoka stores that you own a card, its level, and its awakening or limit break. It stores no training and no skill levels from a video, and a video has no T.G.W card level, ranks, bonds or band items.
 
-Haneoka's importer is in the Team Builder under **Import > Screenshots or screen recording**. It was tried on 2027-01-02 with member recordings from this app, up to the preview only, so nothing was imported. The clips were 11 to 15 seconds long, and were cut and re-encoded first.
+Haneoka's importer is in the Team Builder under **Import > Screenshots or screen recording**. It works on the PC itself: no upload larger than 20 kB was seen during the tests. On 2027-01-02 these whole, unchanged files from an HONOR 200 were tried as a guest and compared with the JSON from the same evening:
 
 | Video | Result |
 |---|---|
-| Member list (`members-list-01.mp4`, first 11 seconds) | Worked. 40 cards recognised, none unrecognised. All 40 levels matched the ones saved in the account. Awakening was shown too |
-| Member details (`members-details-01.mp4`, first 15 seconds) | Refused: "No reliable card grid found" |
-| 3 seconds of the list and 11 seconds of details, joined | Worked, 16 cards. The preview showed level and awakening, but no training or skill levels were seen |
+| Member list (21 MB) | All 77 cards, with every level and awakening right, in about 15 seconds |
+| Snapshot list (28 MB) | 85 of 86 cards, with every level and limit break right. One card was missed |
+| Member details, part 1 (62 MB) | Refused after about two and a half minutes: "No reliable card grid found" |
+| Snapshot details, part 1 (75 MB) | 20 cards. 13 levels were right and 7 were not read |
 
-Haneoka asks for one video that scrolls through the full list and then pauses on each card's details. This app saves the list and the details as separate files, so its details videos are refused as they are.
+Both list imports were confirmed, and the guest profile then owned 77 members and 85 snapshots.
 
-Not tried: snapshots, whole or original files, and confirming the import.
+Haneoka asks for one video that scrolls through the full list and then pauses on each card's details. This app saves the list and the details as separate files. Joining 3 seconds of the list and 11 seconds of details into one clip worked, but added no training or skill levels.
+
+Not tried: videos from a tablet, and importing into a signed-in account.
 
 ## JSON fields
 
@@ -169,8 +172,8 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 
 | Approach | Trade-off |
 |---|---|
-| Own JSON, plus videos (chosen) | The JSON carries everything. The videos were meant as a second route, but only the list video works by itself, and for part of the data |
-| Videos only | Least code, but no T.G.W card, character or bond ranks, and Haneoka refused a details video when tried |
+| Own JSON, plus videos (chosen) | The JSON carries everything. The list videos are a second route for levels, awakening and limit break |
+| Videos only | Least code, but no T.G.W card, character or bond ranks, training or skills, and Haneoka refused a member details video |
 | Own JSON only | Drops a route that Haneoka partly supports |
 | User pages by hand while recording | Smallest change, most work for the user |
 
@@ -208,7 +211,7 @@ Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
 - The 25 band items from that run were pasted into Haneoka's Team Builder as a guest, with one card and a made-up player ID. All 25 levels came in on the right items.
 - A waiting reward raised a character from rank 25 to 26. The app closed the three messages that followed: the reward, Rank Up, and the items the new rank gave.
 
-The page that replaced the console menu was used in a browser at desktop and phone widths with invented data and no device: connecting, two devices, a whole run, a question, Stop, corrections, and closing the app. Its tests need no phone.
+The page that replaced the console menu was used in a browser at desktop and phone widths with invented data and no device: connecting, two devices, a whole run, a question, Stop, corrections, and closing the app. Its tests need no phone, and the page's own script is tested in Chrome.
 
 On 2027-01-02 it was also used for short runs on the HONOR 200: the player ID, all 25 band items, 3 members and 3 snapshots took 1 minute 56. A notification then covered the title bar while the member list opened, so the page turned yellow and nothing was tapped. The app now waits for a notification to clear there, for about 20 seconds. That wait has only automated tests so far. Skip ended that part. In the next run, Stop took 2.7 seconds and kept the 5 cards read until then. The correction page opened with those results.
 
@@ -222,7 +225,7 @@ The order was changed on the tablet too. Snapshots, band items and the player ID
 
 Not tried yet:
 
-- confirming a video import in Haneoka, and its importer with snapshot videos or whole files. See [Videos in Haneoka](#videos-in-haneoka)
+- videos from a tablet in Haneoka. See [Videos in Haneoka](#videos-in-haneoka)
 - any other phone or tablet, or the Japan server
 - a phone with another screen shape than 20:9
 

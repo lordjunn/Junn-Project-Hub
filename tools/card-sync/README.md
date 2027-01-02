@@ -49,7 +49,7 @@ Files are saved in a `Captures` folder beside the app. They include screenshots 
 - It was tried on an HONOR 200 phone (2664 x 1200) and a Galaxy Tab S7 FE tablet (2560 x 1600). Screens with the same shape as one of them should work. For any other shape the positions are worked out from these and may miss; the app warns you, and leaves opening the screens to you.
 - On a Samsung device, **Auto Blocker** can grey out USB debugging. Turn it off while you use the app.
 - Videos are split into parts of about 140 seconds because Android stops a recording at 180. Haneoka takes one video at a time.
-- **Use the JSON, not the videos.** When tried with short clips, Haneoka's importer read cards, levels and awakening from the member list video. It refused the details video, and no training or skill levels were seen. Snapshot videos have not been tried. The [guide](https://github.com/lordjunn/junn-project-hub/blob/main/docs/projects/our-notes-card-sync.md#videos-in-haneoka) has the details.
+- **Use the JSON rather than the videos.** From the list videos, Haneoka read 77 of 77 members and 85 of 86 snapshots, all with the right level and awakening or limit break. It takes no training or skill levels from a video, and it refused the member details video. The [guide](https://github.com/lordjunn/junn-project-hub/blob/main/docs/projects/our-notes-card-sync.md#videos-in-haneoka) has the details.
 - A file named `-incomplete` ended early and may be missing cards.
 
 ## Build and test
