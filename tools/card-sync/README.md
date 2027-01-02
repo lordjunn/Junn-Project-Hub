@@ -62,6 +62,13 @@ To run the tests locally with the .NET 10 SDK on Windows:
 dotnet test tools/card-sync/tests/CardSync.Tests.csproj
 ```
 
+The page's own script is tested in Chrome, together with the site. This needs no phone and no Windows:
+
+```sh
+npm run build
+npm run test:browser
+```
+
 The tests need no phone and use invented data only. To also run the reader over your own screenshots, set `CARD_SYNC_CAPTURES` to a folder outside this repository.
 
 Do not commit platform-tools binaries, `bin/`, `obj/`, recordings, screenshots or account exports.

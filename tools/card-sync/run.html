@@ -397,7 +397,8 @@ function draw() {
 async function follow() {
 	for (;;) {
 		try {
-			const reply = await fetch(at('/state', { seen: state?.version ?? -1 }));
+			// After a break the answer must come at once, not when something changes.
+			const reply = await fetch(at('/state', { seen: lost ? -1 : state?.version ?? -1 }));
 			if (!reply.ok) throw new Error();
 			const before = state; state = await reply.json(); order ??= state.parts.map((part) => part.id);
 			if (state.running && !before?.running) { choosing = false; shotNumber = 0; shot.hidden = true; }
