@@ -210,9 +210,11 @@ The page that replaced the console menu was used in a browser at desktop and pho
 
 On 2027-01-02 it was also used for short runs on the HONOR 200: the player ID, all 25 band items, 3 members and 3 snapshots took 1 minute 56. A notification then covered the title bar while the member list opened, so the page turned yellow and nothing was tapped. The app now waits for a notification to clear there, for about 20 seconds. That wait has only automated tests so far. Skip ended that part. In the next run, Stop took 2.7 seconds and kept the 5 cards read until then. The correction page opened with those results.
 
+Then everything was read from the new page on the same phone, in 20 minutes 36 and without help: player ID, T.G.W card level, 25 band items, 25 character ranks, 50 bonds, 77 members and 87 snapshots. The saved JSON has exactly the same values as the run from the console version 20 minutes earlier.
+
 Not tried yet:
 
-- a whole run started from the new page, and the new page with a tablet
+- the new page with a tablet
 - confirming a video import in Haneoka, and its importer with snapshot videos or whole files. See [Videos in Haneoka](#videos-in-haneoka)
 - any other phone or tablet, or the Japan server
 - a phone with another screen shape than 20:9
