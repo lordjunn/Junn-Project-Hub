@@ -105,7 +105,8 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 | A character rank without `_exp` is ignored, although the docs say `_rank` is enough. | Write both. `/api/v1/progression` has the EXP for each rank in `characterRanks` and `friendshipRanks`. |
 | A save with no cards is refused with "No supported card entries found". | Include at least one card. |
 | **Replace member and Snapshot ownership** marks every card missing from the file as not owned. | Choose **Merge ownership** for a partial file. |
-| The Team Builder does not use bond ranks. | They belong to the account's game saves. [Haneoka's guide](https://docs.haneoka.org/guides/game-import/) says to sign in and use **Account > Game accounts > Game saves > Import game data > Paste Haneoka save JSON**, which takes `_characterFriendships` with `_exp` or `_rank`. This has not been tried. |
+| The Team Builder does not use bond ranks. | They belong to the account's game saves. Sign in, then use **Account > Game accounts > Account data** and choose the file or paste it. There the file button works. On 2 January 2027 all 50 bonds came in with the right ranks, and the same import filled the Team Builder's cards, character ranks, T.G.W card level and band items. |
+| That import also stores the save on Haneoka and links the player ID to the account. | Each part has its own switch. The linked game account was marked **Private**. |
 | The card API returns 10 cards a page, and the band item list 8, even with `limit=100`. | Follow `nextCursor` until it is empty. |
 | `/api/v1/band-items` lists effects up to level 50, but levels only up to 30. | Take the highest level from `levels`, not `effects`. |
 | The snapshot total can be one higher than the list. | Unreleased cards are counted but not listed. |
