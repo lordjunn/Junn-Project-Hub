@@ -63,7 +63,7 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 
 - **Finding screens:** the app can start the game and open each screen by itself. It recognises a screen by its title, Home by its fixed labels because the scene changes, and only taps places it knows. On an unknown screen, or a screen shape it was not tried on, it taps nothing and asks the user to open the screen.
 - **Player ID:** two separate readings must agree, because one wrong digit is another player.
-- **Paging:** the next arrow loops, so "all cards" stops when the first card returns. Before every tap it checks that the game is in front and the right screen is showing. A notification banner is waited out, not tapped through.
+- **Paging:** the next arrow loops, so "all cards" stops when the first card returns. Before every tap it checks that the game is in front and the right screen is showing. A notification banner is waited out, not tapped through. The same goes for the card list, before its first card is opened.
 - **Text:** Windows' built-in text recognition runs on the PC. The game's text must be in English.
 - **Card:** matched on title plus name. Members are also matched on the proportions of their three power values, which do not change as a card grows. If the two disagree, the card is flagged.
 - **Training and limit break:** taken from the level cap, because Haneoka's tables give each stage one cap.
@@ -192,7 +192,7 @@ Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
 
 The page that replaced the console menu was used in a browser at desktop and phone widths with invented data and no device: connecting, two devices, a whole run, a question, Stop, corrections, and closing the app. Its tests need no phone.
 
-On 2027-01-02 it was also used for short runs on the HONOR 200: the player ID, all 25 band items, 3 members and 3 snapshots took 1 minute 56. A notification then covered the title bar while the member list opened, so the page turned yellow and nothing was tapped. Skip ended that part. In the next run, Stop took 2.7 seconds and kept the 5 cards read until then. The correction page opened with those results.
+On 2027-01-02 it was also used for short runs on the HONOR 200: the player ID, all 25 band items, 3 members and 3 snapshots took 1 minute 56. A notification then covered the title bar while the member list opened, so the page turned yellow and nothing was tapped. The app now waits for a notification to clear there, for about 20 seconds. That wait has only automated tests so far. Skip ended that part. In the next run, Stop took 2.7 seconds and kept the 5 cards read until then. The correction page opened with those results.
 
 Not tried yet:
 

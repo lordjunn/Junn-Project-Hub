@@ -26,7 +26,7 @@ internal interface IGameScreens
 internal sealed class GameNavigator(IPhone phone, IGameScreens screens, Action<TimeSpan> wait, Action<string> log)
 {
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(2.5), Retry = TimeSpan.FromSeconds(2);
-    private const int MostSteps = 90, UsualPatience = 12;
+    private const int MostSteps = 90, UsualPatience = 12, TitleLooks = 6;
     /// <summary>How many looks to allow while the game is starting, which shows long loading screens.</summary>
     public const int StartPatience = 45;
 
@@ -94,13 +94,12 @@ internal sealed class GameNavigator(IPhone phone, IGameScreens screens, Action<T
             return false;
         }
 
-        var image = phone.Capture();
-        var at = new ScreenLayout(image.Width, image.Height);
-        if (!ScreenReader.Similar(screens.Header(image), Headers[list]))
+        if (WaitForTitle(Headers[list], stop) is not { } image)
         {
             return false;
         }
 
+        var at = new ScreenLayout(image.Width, image.Height);
         phone.Tap(at.FirstCard(kind).X, at.FirstCard(kind).Y);
         for (var check = 0; check < 5; check++)
         {
@@ -117,6 +116,23 @@ internal sealed class GameNavigator(IPhone phone, IGameScreens screens, Action<T
         }
 
         return false;
+    }
+
+    /// <summary>A notification can cover the title for a few seconds. It is waited out, and nothing is tapped meanwhile.</summary>
+    private ScreenImage? WaitForTitle(string title, Func<bool> stop)
+    {
+        for (var look = 0; look < TitleLooks && !stop() && phone.IsGameInFront(); look++)
+        {
+            var image = phone.Capture();
+            if (ScreenReader.Similar(screens.Header(image), title))
+            {
+                return image;
+            }
+
+            wait(Retry);
+        }
+
+        return null;
     }
 
     private (int X, int Y)? NextTap(ScreenImage image, ScreenLayout at, string header, Place target)

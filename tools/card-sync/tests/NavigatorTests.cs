@@ -14,12 +14,17 @@ public class NavigatorTests
         public int Taps, Wrong;
         public bool InFront = true;
         public Func<string, string?>? Interrupt;
+        /// <summary>How many looks a notification covers the title of the member list, from the second look on.</summary>
+        public int Banner;
+        private int _looks;
+        private bool _covered;
         public ScreenImage Capture() => _image;
         public bool IsGameInFront() => InFront;
         public void Swipe(int a, int b, int c, int d, int e) => Wrong++;
         public void Tap(int x, int y)
         {
             Taps++;
+            if (_covered) Wrong++;
             var tap = (x, y);
             var next = Screen switch
             {
@@ -50,7 +55,11 @@ public class NavigatorTests
             if (next is null) { Wrong++; return; }
             Screen = Interrupt?.Invoke(next) ?? next;
         }
-        public string Header(ScreenImage image) => Screen is "HOME" or "TITLE" or "REWARD" or "RANKUP" or "NOTICE" or "TRAILER" or "MYSTERY" or "MENU" ? "" : Screen == "PIECES" ? "Items" : Screen;
+        public string Header(ScreenImage image)
+        {
+            _covered = Screen == "Member List" && ++_looks > 1 && Banner-- > 0;
+            return _covered ? "" : Screen is "HOME" or "TITLE" or "REWARD" or "RANKUP" or "NOTICE" or "TRAILER" or "MYSTERY" or "MENU" ? "" : Screen == "PIECES" ? "Items" : Screen;
+        }
         public bool IsHome(ScreenImage image) => Screen == "HOME";
         public bool IsTitleScreen(ScreenImage image) => Screen == "TITLE";
         public bool IsMenu(ScreenImage image) => Screen == "MENU";
@@ -105,6 +114,26 @@ public class NavigatorTests
         Assert.True(For(game).OpenFirstCard((CardKind)kind, () => false));
         Assert.Equal((details, 0), (game.Screen, game.Wrong));
         Assert.Equal(3, game.Taps);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(4, true)]
+    [InlineData(99, false)]
+    public void ANotificationOverTheListIsWaitedOutWithoutTapping(int looks, bool opens)
+    {
+        var game = new FakeGame("Band") { Banner = looks };
+        Assert.Equal(opens, For(game).OpenFirstCard(CardKind.Member, () => false));
+        Assert.Equal((opens ? "Member Details" : "Member List", opens ? 2 : 1, 0), (game.Screen, game.Taps, game.Wrong));
+    }
+
+    [Fact]
+    public void WaitingForANotificationCanBeStopped()
+    {
+        var asked = 0;
+        var game = new FakeGame("Band") { Banner = 99 };
+        Assert.False(For(game).OpenFirstCard(CardKind.Member, () => game.Screen == "Member List" && ++asked > 2));
+        Assert.Equal((1, 0, 3), (game.Taps, game.Wrong, asked));
     }
 
     [Fact]
