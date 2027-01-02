@@ -48,7 +48,10 @@ internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens, IGa
 
     public bool IsNewsBox(ScreenImage image) => ScreenReader.Similar(reader.ReadWhite(image, At(image).NewsTitle, 2), "News") && reader.ReadPlain(image, At(image).NewsCloseText).Contains("Close", StringComparison.OrdinalIgnoreCase);
 
-    public bool IsNotice(ScreenImage image) => new byte[] { 205, 230, 180 }.Any(limit => ScreenReader.Similar(reader.ReadWhite(image, At(image).NoticeText, 2, limit), "TAP TO NEXT"));
+    public bool IsTrailer(ScreenImage image) => ScreenReader.Similar(reader.ReadPlain(image, At(image).SkipText), "Skip");
+
+    /// <summary>The words fade in and out, so several cut-offs are tried.</summary>
+    public bool IsNotice(ScreenImage image) => new byte[] { 205, 230, 180, 150 }.Any(limit => ScreenReader.Similar(reader.ReadWhite(image, At(image).NoticeText, 2, limit), "TAP TO NEXT"));
 
     public bool IsMenu(ScreenImage image) => ScreenReader.Similar(reader.ReadPlain(image, At(image).MenuTitle), "Menu");
 

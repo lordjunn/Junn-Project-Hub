@@ -127,7 +127,7 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 - The next arrow on cards loops through all of them. On characters it loops within one band.
 - Opening a character with a red `!` makes the game claim that reward by itself.
 - The Piece list stays scrolled where it was left, and a long swipe can skip a row. General and band pieces always come first.
-- After the daily reset the game can show a gacha trailer and "TAP TO NEXT" notices before Home. The trailer ends by itself.
+- After the daily reset the game can show a gacha trailer and "TAP TO NEXT" notices before Home. The trailer ends by itself, but skipping it saves about a minute. "TAP TO NEXT" fades in and out, so it takes a few looks to recognise it.
 - Every member card has its own piece, item `10000000 + card ID`. Snapshots only take copies of themselves.
 - Recognition can drop or cut off a digit in a count. Count the digits by their shapes first, and only accept a reading with that many.
 - A snapshot's `characterIds` lists everyone on it, including whole bands, so 25 characters are enough to filter by.
@@ -163,6 +163,8 @@ Tried on an HONOR 200 phone (2664 x 1200), Global server, game text in English:
 - Videos were saved at full resolution in parts of up to 146 seconds.
 - The correction page was used in a browser at desktop and phone widths.
 - JSONs from the evening before were pasted into Haneoka's Team Builder, which took all members, snapshots, the T.G.W card level and, once EXP was included, all 25 character ranks.
+- Band items were added later that day: 25 of 25 read on the phone, the same levels as on the tablet.
+- After the daily reset the app went past a "TAP TO NEXT" notice and the news by itself. Its Skip for the trailer was only checked on screenshots.
 - Login bonus screens have not been met; the app would stop and ask.
 
 Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
@@ -176,7 +178,6 @@ Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
 Not tried yet:
 
 - importing the videos in Haneoka
-- reading band items on the phone
 - any other phone or tablet, or the Japan server
 - a phone with another screen shape than 20:9
 

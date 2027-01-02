@@ -90,11 +90,14 @@ internal static partial class TextParsing
         return match.Success && !text.Replace(" ", "").EndsWith($"K11{most}", StringComparison.OrdinalIgnoreCase) && int.Parse(match.Groups[1].Value) is var rank && rank >= 1 && rank <= most ? rank : null;
     }
 
-    /// <summary>The number in "Lv.15", on its own.</summary>
+    /// <summary>
+    /// The number in "Lv.15", on its own. The dot can be read as another symbol, such as "Lv€15". That is only accepted
+    /// before two clear digits, because in "Lvn5" the symbol has swallowed a 1.
+    /// </summary>
     public static int? LevelOnly(string text, int most)
     {
-        var match = Regex.Match(text, @"L[vV\w]{0,1}\s*[.,]?\s*([\dlI|OoSZ]{1,2})\s*$");
-        return match.Success && int.TryParse(Digits(match.Groups[1].Value), out var level) && level >= 1 && level <= most ? level : null;
+        var match = Regex.Match(text, @"L\w?\s*(?:[.,;:]?\s*(?<level>[\dlI|OoSZ]{1,2})|[^\d\s](?<level>\d{2}))\s*$");
+        return match.Success && int.TryParse(Digits(match.Groups["level"].Value), out var level) && level >= 1 && level <= most ? level : null;
     }
 
     /// <summary>A number that was shown three times in a row, such as "191919". All three must agree.</summary>

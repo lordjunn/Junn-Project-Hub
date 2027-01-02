@@ -54,8 +54,11 @@ internal sealed class ScreenLayout(int width, int height)
     public Area TitleText => Between(0.69, 1740, 925, 2230, 1015);
     public (int X, int Y) TitleStart => ((int)((TitleText.Left + TitleText.Right) / 2), (int)Y(970, Middle));
     /// <summary>"TAP TO NEXT" below a full-screen notice, such as new songs after the daily reset.</summary>
-    public Area NoticeText => new(CentreX(1150), Y(1005, Bottom), CentreX(1620), Y(1155, Middle));
-    public (int X, int Y) NoticeNext => ((int)CentreX(1385), (int)((NoticeText.Top + NoticeText.Bottom) / 2));
+    public Area NoticeText => Centre(1060, 965, 1600, 1080, Bottom);
+    public (int X, int Y) NoticeNext => CentrePoint(1330, 1022, Bottom);
+    /// <summary>The Skip button of a trailer, which the game plays after the daily reset.</summary>
+    public Area SkipText => Right(2500, 42, 2622, 92, Top);
+    public (int X, int Y) Skip => Point(2516, 66, Top);
     public Area NewsTitle => Centre(560, 35, 920, 100, Middle);
     public Area NewsCloseText => Centre(1230, 1055, 1540, 1130, Middle);
     public (int X, int Y) NewsClose => CentrePoint(1385, 1092, Middle);

@@ -11,6 +11,8 @@ internal interface IGameScreens
     bool IsNewsBox(ScreenImage image);
     /// <summary>A full-screen notice with "TAP TO NEXT" below it.</summary>
     bool IsNotice(ScreenImage image);
+    /// <summary>A full-screen trailer with a Skip button.</summary>
+    bool IsTrailer(ScreenImage image);
     bool IsMenu(ScreenImage image);
     bool IsPieceList(ScreenImage image);
     bool IsRewardBox(ScreenImage image);
@@ -169,6 +171,12 @@ internal sealed class GameNavigator(IPhone phone, IGameScreens screens, Action<T
         {
             log("Going past the game's notice.");
             return at.NoticeNext;
+        }
+
+        if (screens.IsTrailer(image))
+        {
+            log("Skipping the game's trailer.");
+            return at.Skip;
         }
 
         if (screens.IsRewardBox(image))

@@ -154,7 +154,7 @@ internal sealed class ScreenReader(ITextReader text)
             var spot = layout.ItemLevel(label);
             var digits = image.InsideOutline(spot);
             var whole = new Area(0, 0, digits.Width, digits.Height);
-            var votes = new[] { 1.5, 2, 2.5, 3, 4 }.SelectMany(at => new[] { Join(text.Read(digits.Prepare(whole, at * layout.TextScale, (r, _, _) => r))), Join(Plain(image, layout, spot, at)) })
+            var votes = new[] { 1, 1.5, 2, 2.5, 3, 4 }.SelectMany(at => new[] { Join(text.Read(digits.Prepare(whole, at * layout.TextScale, (r, _, _) => r))), Join(Plain(image, layout, spot, at)) })
                 .Select(read => TextParsing.LevelOnly(read, item.MostLevel)).Where(level => level is not null)
                 .GroupBy(level => level).Select(group => (Level: group.Key, Count: group.Count())).OrderByDescending(group => group.Count).ToArray();
             items.Add(new(item, votes.Length > 0 && votes[0].Count > 1 && (votes.Length == 1 || votes[0].Count > votes[1].Count) ? votes[0].Level : null, layout.HasEnhanceBadge(image, label)));

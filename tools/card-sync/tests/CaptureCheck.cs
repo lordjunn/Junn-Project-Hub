@@ -106,7 +106,7 @@ public class CaptureCheck(ITestOutputHelper output)
                 "T.G.W CARD" => $"{screens.TgwRank(image)}",
                 _ => $"bond {screens.Bond(image)}"
             };
-            lines.Add($"{Path.GetFileNameWithoutExtension(file)}\t[{header}]\thome {screens.IsHome(image)}\ttitle {screens.IsTitleScreen(image)}\tmenu {screens.IsMenu(image)}\tpieces {screens.IsPieceList(image)}\tnews {screens.IsNewsBox(image)}\treward {screens.IsRewardBox(image)}\trankup {screens.RankUpOk(image)} notice {screens.IsNotice(image)}\tid {screens.PlayerId(image)?.Length}\t{more}");
+            lines.Add($"{Path.GetFileNameWithoutExtension(file)}\t[{header}]\thome {screens.IsHome(image)}\ttitle {screens.IsTitleScreen(image)}\tmenu {screens.IsMenu(image)}\tpieces {screens.IsPieceList(image)}\tnews {screens.IsNewsBox(image)}\treward {screens.IsRewardBox(image)}\trankup {screens.RankUpOk(image)} notice {screens.IsNotice(image)} trailer {screens.IsTrailer(image)}\tid {screens.PlayerId(image)?.Length}\t{more}");
 
             string Card(CardKind kind)
             {

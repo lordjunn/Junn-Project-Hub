@@ -24,7 +24,8 @@ public class NavigatorTests
             var next = Screen switch
             {
                 "TITLE" when tap == _at.TitleStart => "News",
-                "News" when tap == _at.NewsClose => "NOTICE",
+                "News" when tap == _at.NewsClose => "TRAILER",
+                "TRAILER" when tap == _at.Skip => "NOTICE",
                 "NOTICE" when tap == _at.NoticeNext => "HOME",
                 "HOME" when tap == _at.HomeBand => "Band",
                 "HOME" when tap == _at.HomeShop => "Shop",
@@ -43,17 +44,18 @@ public class NavigatorTests
                 "Member List" or "Snapshot List" or "Character" or "Band Upgrade" when tap == _at.Back => "Band",
                 "REWARD" when tap == _at.RewardClose => "RANKUP",
                 "RANKUP" when tap == (11, 22) => "Character Details",
-                not ("HOME" or "TITLE" or "News" or "REWARD" or "RANKUP" or "NOTICE" or "MYSTERY" or "MENU") when tap == _at.HomeButton => "HOME",
+                not ("HOME" or "TITLE" or "News" or "REWARD" or "RANKUP" or "NOTICE" or "TRAILER" or "MYSTERY" or "MENU") when tap == _at.HomeButton => "HOME",
                 _ => null
             };
             if (next is null) { Wrong++; return; }
             Screen = Interrupt?.Invoke(next) ?? next;
         }
-        public string Header(ScreenImage image) => Screen is "HOME" or "TITLE" or "REWARD" or "RANKUP" or "NOTICE" or "MYSTERY" or "MENU" ? "" : Screen == "PIECES" ? "Items" : Screen;
+        public string Header(ScreenImage image) => Screen is "HOME" or "TITLE" or "REWARD" or "RANKUP" or "NOTICE" or "TRAILER" or "MYSTERY" or "MENU" ? "" : Screen == "PIECES" ? "Items" : Screen;
         public bool IsHome(ScreenImage image) => Screen == "HOME";
         public bool IsTitleScreen(ScreenImage image) => Screen == "TITLE";
         public bool IsMenu(ScreenImage image) => Screen == "MENU";
         public bool IsPieceList(ScreenImage image) => Screen == "PIECES";
+        public bool IsTrailer(ScreenImage image) => Screen == "TRAILER";
         public bool IsNotice(ScreenImage image) => Screen == "NOTICE";
         public bool IsNewsBox(ScreenImage image) => Screen == "News";
         public bool IsRewardBox(ScreenImage image) => Screen == "REWARD";
@@ -65,7 +67,7 @@ public class NavigatorTests
     public static TheoryData<string, int, string> Ways()
     {
         var ways = new TheoryData<string, int, string>();
-        foreach (var start in new[] { "TITLE", "News", "HOME", "Band", "Member List", "Snapshot Details", "Character Details", "Select Bond", "Shop", "T.G.W CARD", "Profile", "REWARD", "RANKUP", "NOTICE", "Band Upgrade", "MENU", "Items", "PIECES" })
+        foreach (var start in new[] { "TITLE", "News", "HOME", "Band", "Member List", "Snapshot Details", "Character Details", "Select Bond", "Shop", "T.G.W CARD", "Profile", "REWARD", "RANKUP", "NOTICE", "TRAILER", "Band Upgrade", "MENU", "Items", "PIECES" })
         {
             foreach (var (place, name) in new[] { (Place.Home, "HOME"), (Place.Band, "Band"), (Place.MemberList, "Member List"), (Place.SnapshotList, "Snapshot List"), (Place.CharacterList, "Character"), (Place.TgwCard, "T.G.W CARD"), (Place.Profile, "Profile"), (Place.Pieces, "PIECES"), (Place.BandItems, "Band Upgrade") })
             {
