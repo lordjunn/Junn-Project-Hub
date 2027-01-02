@@ -216,6 +216,8 @@ Then everything was read from the new page on the same phone, in 20 minutes 36 a
 
 The Galaxy Tab S7 FE did the same from the new page in 25 minutes 17, starting from a closed game and without help. Its JSON has the same values as the phone's.
 
+A later run of only the member cards on the tablet took 6 minutes 54. The page listed the one card that had been made ready on purpose under "can be awakened", and the two birthday cards on the line for general pieces.
+
 Not tried yet:
 
 - confirming a video import in Haneoka, and its importer with snapshot videos or whole files. See [Videos in Haneoka](#videos-in-haneoka)
