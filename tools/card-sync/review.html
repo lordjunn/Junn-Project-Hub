@@ -207,7 +207,7 @@ function dropdown({ label, options, get, set, multi = false, search = false, gro
 }
 
 /** A number box with its own buttons. It cannot go past its limit, whether typed, clicked or stepped with the arrow keys. */
-function stepper({ label, get, set, max, hint, by = 1, wide = false, hideLabel = false }) {
+function stepper({ label, get, set, max, hint, by = 1, empty = 0, settle = () => {}, wide = false, hideLabel = false }) {
 	const input = make('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', ariaLabel: label });
 	const less = make('button', { type: 'button', textContent: '−', tabIndex: -1, ariaLabel: `Lower ${label}` }), more = make('button', { type: 'button', textContent: '+', tabIndex: -1, ariaLabel: `Raise ${label}` });
 	const box = make('div', { className: 'step' + (wide ? ' wide' : '') }, less, input, more), note = make('span', { className: 'hint' });
@@ -215,7 +215,7 @@ function stepper({ label, get, set, max, hint, by = 1, wide = false, hideLabel =
 	const show = () => {
 		const value = get();
 		if (document.activeElement !== input || input.value !== String(value ?? '')) input.value = value ?? '';
-		less.disabled = value === null || value <= 1; more.disabled = value !== null && value >= max();
+		less.disabled = (value ?? empty) <= 1; more.disabled = value !== null && value >= max();
 		box.classList.toggle('over', value !== null && value > max());
 		if (hint) note.textContent = hint();
 	};
@@ -223,9 +223,14 @@ function stepper({ label, get, set, max, hint, by = 1, wide = false, hideLabel =
 		if (value !== null && value > max()) { value = max(); box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); }
 		set(value !== null && value < 1 ? 1 : value); show();
 	};
-	input.addEventListener('input', () => { const digits = input.value.replace(/\D/g, ''); if (digits === '0') { input.value = ''; return; } change(digits === '' ? null : Number(digits)); });
-	input.addEventListener('keydown', (event) => { const move = { ArrowUp: by, ArrowDown: -by, PageUp: 10, PageDown: -10 }[event.key]; if (move) { event.preventDefault(); change(Math.max(1, (get() ?? 0) + move)); } });
-	const nudge = (up) => change(up ? (get() ?? 0) + by : Math.max(1, (get() ?? 1 + by) - by));
+	// `empty` is what an empty box counts from, and `settle` runs once a new number is final. Typing 45 passes through 4, so typing waits for a pause.
+	let typing = 0;
+	const finish = () => { clearTimeout(typing); settle(); };
+	input.addEventListener('blur', finish);
+	input.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(finish, 1000); const digits = input.value.replace(/\D/g, ''); if (digits === '0') { input.value = ''; return; } change(digits === '' ? null : Number(digits)); });
+	input.addEventListener('keydown', (event) => { const move = { ArrowUp: by, ArrowDown: -by, PageUp: 10, PageDown: -10 }[event.key]; if (event.key === 'Enter') finish(); if (move) { event.preventDefault(); Math.abs(move) === by ? nudge(move > 0) : change(Math.max(1, (get() ?? empty) + move)); } });
+	// Steps of 10 land on 10, 20, 30 from any number.
+	const nudge = (up) => { const value = get() ?? empty, next = up ? Math.floor(value / by) * by + by : Math.max(1, Math.ceil(value / by) * by - by); change(get() === null ? Math.min(next, max()) : next); finish(); };
 	for (const [button, up] of [[less, false], [more, true]]) {
 		// Holding the button keeps going, a little faster after a while, until it is let go or the limit is reached.
 		button.addEventListener('pointerdown', (event) => {
@@ -354,7 +359,15 @@ function drawFilters() {
 	const cards = items.filter(inTab).map(cardOf).filter(Boolean), one = (name) => ({ get: () => filters[name], set: (next) => { filters[name] = next; refresh(); } });
 	const text = make('input', { type: 'search', placeholder: 'Title, name or number', value: filters.text });
 	text.addEventListener('input', () => { filters.text = text.value; refresh(); });
-	const level = (name, label) => stepper({ label, wide: true, by: 10, max: () => 90, ...one(name) }).node;
+	// The two levels push each other, so "from" is never above "to".
+	const levels = {}, level = (name, label) => {
+		const other = name === 'low' ? 'high' : 'low';
+		levels[name] = stepper({ label, wide: true, by: 10, max: () => 90, empty: name === 'low' ? 0 : 90, ...one(name), settle: () => {
+			if (filters.low === null || filters.high === null || filters.low <= filters.high) return;
+			filters[other] = filters[name]; levels[other].show(); refresh();
+		} });
+		return levels[name].node;
+	};
 	const clear = make('button', { type: 'button', textContent: 'Clear filters' });
 	clear.addEventListener('click', () => { clearFilters(); drawFilters(); drawReady(); refresh(); });
 	$('filters').replaceChildren(make('label', {}, make('span', { className: 'label', textContent: 'Search' }), text),
