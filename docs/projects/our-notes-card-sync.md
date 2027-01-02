@@ -12,7 +12,7 @@ The app is screen-only. It may check device status and the foreground app, take 
 - pull game-private files, read databases or use root
 - upload captures or account data to Junn Project Hub or anywhere else
 
-The only network requests are for Haneoka's public card lists and the pictures of general pieces. They carry no account data.
+The only network requests are for Haneoka's public card lists and pictures: general pieces, character faces and rarity icons. They carry no account data. Faces and icons are fetched once, kept beside the app in `Pictures`, and not committed here. Text is shown when one is missing.
 
 ## What it reads
 
@@ -42,7 +42,7 @@ The only network requests are for Haneoka's public card lists and the pictures o
 - **List end:** card badges glow while the list is still, so small changes are ignored when looking for the end.
 - **Files:** captures are saved beside the app, not in Documents, because OneDrive often uploads that folder.
 - **Bonds:** heads are visited in character order and each pair is opened once. The page title decides which pair a rank belongs to.
-- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
+- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in. Ranks and bonds can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
 - **Recording parts:** Android stops a recording at 180 seconds. Long captures are split at about 140 seconds, and a part that ended early is named `-incomplete` and reported.
 
 ## JSON fields
@@ -92,6 +92,8 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 - The Piece list stays scrolled where it was left, and a long swipe can skip a row. General and band pieces always come first.
 - Every member card has its own piece, item `10000000 + card ID`. Snapshots only take copies of themselves.
 - Recognition can drop or cut off a digit in a count. Count the digits by their shapes first, and only accept a reading with that many.
+- A snapshot's `characterIds` lists everyone on it, including whole bands, so 25 characters are enough to filter by.
+- The rarity icons have no API field. Their addresses were read from the site and may change.
 - On a bond page, the small arrows beside the names open that character's page. They do not change the pair.
 - Notification banners cover the title bar, so check the screen before every tap.
 - `screenrecord` stops at 180 seconds, and one screenshot takes about 1.3 seconds on the phone used.

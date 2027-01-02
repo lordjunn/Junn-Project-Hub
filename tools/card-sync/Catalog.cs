@@ -8,6 +8,8 @@ internal sealed record CatalogCard(
     CardKind Kind, int Id, string Title, string Name, int Rarity, int LevelGroup, int RankGroup, int Pfm, int Tec, int Vis)
 {
     public int CharacterId { get; init; }
+    /// <summary>Everyone on the card. A group snapshot has several.</summary>
+    public IReadOnlyList<int> CharacterIds { get; init; } = [];
 }
 
 internal sealed record LevelRow(int Group, int Level, long Exp);
@@ -16,6 +18,8 @@ internal sealed record LevelRow(int Group, int Level, long Exp);
 internal sealed record CapRow(int Key, int Stage, int Cap);
 
 internal sealed record Character(int Id, string Name, int Band = 0);
+
+internal sealed record Band(int Id, string Name);
 
 internal sealed record Bond(int Id, int First, int Second)
 {
@@ -32,6 +36,7 @@ internal sealed record Catalog(
 {
     public IReadOnlyList<Character> Characters { get; init; } = [];
     public IReadOnlyList<Bond> Bonds { get; init; } = [];
+    public IReadOnlyList<Band> Bands { get; init; } = [];
 
     /// <summary>EXP at which each character rank and bond rank starts.</summary>
     public IReadOnlyDictionary<int, long> CharacterRankExp { get; init; } = new Dictionary<int, long>();
@@ -85,6 +90,12 @@ internal static class CatalogClient
             characters.Add(new(value.GetProperty("characterId").GetInt32(), English(value.GetProperty("characterName")), value.TryGetProperty("bandId", out var band) && band.ValueKind == JsonValueKind.Number ? band.GetInt32() : 0));
         }
 
+        var bands = new List<Band>();
+        await foreach (var value in ReadAll(http, "bands", server, cancel))
+        {
+            bands.Add(new(value.GetProperty("bandId").GetInt32(), English(value.GetProperty("bandName"))));
+        }
+
         var bonds = new List<Bond>();
         await foreach (var value in ReadAll(http, "friendships", server, cancel))
         {
@@ -96,7 +107,7 @@ internal static class CatalogClient
         }
 
         using var growth = JsonDocument.Parse(await http.GetStringAsync(Url("progression", server), cancel));
-        return ParseGrowth(growth.RootElement, cards) with { Characters = characters, Bonds = bonds };
+        return ParseGrowth(growth.RootElement, cards) with { Characters = characters, Bands = bands, Bonds = bonds };
     }
 
     /// <summary>The public pictures of all general and band pieces.</summary>
@@ -116,6 +127,7 @@ internal static class CatalogClient
     {
         var member = kind == CardKind.Member;
         var raw = value.GetProperty("raw");
+        var main = value.TryGetProperty("characterId", out var character) && character.ValueKind == JsonValueKind.Number ? character.GetInt32() : 0;
         return new CatalogCard(
             kind,
             value.GetProperty(member ? "cardId" : "supportCardId").GetInt32(),
@@ -128,7 +140,8 @@ internal static class CatalogClient
             raw.GetProperty("_technicPowerMax").GetInt32(),
             raw.GetProperty("_visualPowerMax").GetInt32())
         {
-            CharacterId = value.TryGetProperty("characterId", out var character) && character.ValueKind == JsonValueKind.Number ? character.GetInt32() : 0
+            CharacterId = main,
+            CharacterIds = value.TryGetProperty("characterIds", out var everyone) && everyone.ValueKind == JsonValueKind.Array ? [.. everyone.EnumerateArray().Select(id => id.GetInt32())] : main == 0 ? [] : [main]
         };
     }
 

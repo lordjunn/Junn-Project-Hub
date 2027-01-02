@@ -30,9 +30,9 @@
 	.badge { margin-left: .4rem; padding: .05rem .5rem; border-radius: 999px; background: #0005; font-size: .8rem; }
 
 	.pick { display: flex; align-items: center; gap: .5rem; width: 100%; background: var(--field); text-align: left; padding: .45rem .65rem; } .pick::after { content: ""; flex: none; width: .5rem; height: .5rem; margin: -.25rem .15rem 0 auto; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); } .pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	#filters .pick { min-width: 7.5rem; max-width: 15rem; } #filters .set .pick { border-color: var(--accent); }
+	:is(#filters, #rank-filters) .pick { min-width: 7.5rem; max-width: 15rem; } :is(#filters, #rank-filters) .set .pick { border-color: var(--accent); }
 	#menu { position: fixed; inset: auto; margin: 0; padding: 0 .4rem .4rem; width: max-content; max-width: min(26rem, 94vw); max-height: 22rem; overflow: auto; border: 1px solid var(--edge); border-radius: .8rem; background: #262233; color: var(--text); box-shadow: 0 1rem 2.5rem #000a; }
-	#menu .find { position: sticky; top: 0; z-index: 1; padding: .4rem 0; background: #262233; } #menu input { width: 100%; } #menu ul { margin: 0; padding: 0; list-style: none; } #menu ul:first-child { padding-top: .4rem; }
+	#menu .find { position: sticky; top: 0; z-index: 1; padding: .4rem 0; background: #262233; } #menu input { width: 100%; } #menu input:focus-visible { outline-offset: -3px; } #menu li.cut { margin-bottom: .35rem; box-shadow: 0 .18rem 0 -.1rem var(--line); } #menu ul { margin: 0; padding: 0; list-style: none; } #menu ul:first-child { padding-top: .4rem; }
 	#menu li { display: flex; align-items: center; gap: .55rem; padding: .38rem .6rem; border-radius: .45rem; cursor: pointer; } #menu li:hover, #menu li:focus { background: var(--strong); outline: none; }
 	#menu li[aria-selected="true"] { color: var(--accent); font-weight: 650; } #menu[data-multi] li::before { content: ""; flex: none; width: 1.05rem; height: 1.05rem; border: 2px solid var(--edge); border-radius: .3rem; } #menu[data-multi] li[aria-selected="true"]::before { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px #262233; }
 
@@ -47,6 +47,8 @@
 	.card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; border: 1px solid var(--line); border-radius: 1rem; background: var(--raised); overflow: hidden; } .card.check { border-color: var(--warn); } .card.target { outline: 3px solid var(--accent); } .card.skipped :is(.values, .shot) { opacity: .35; }
 	.shot { padding: 0; border: 0; border-radius: 0; display: block; background: #000; cursor: zoom-in; } .shot img { display: block; width: 100%; aspect-ratio: 2664 / 1200; object-fit: cover; }
 	.fields, .values { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; } .fields { padding: .8rem; } .numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+	.rarity.icon { padding: 0; background: none; line-height: 0; } .rarity.icon img { height: 1.7rem; }
+	#peek { position: fixed; z-index: 5; display: flex; gap: .8rem; padding: .7rem; border: 1px solid var(--edge); border-radius: .9rem; background: #262233; box-shadow: 0 1rem 2.5rem #000a; pointer-events: none; } #peek figure { margin: 0; text-align: center; font-size: .82rem; } #peek img { display: block; width: 6.5rem; height: 6.5rem; margin: 0 auto .35rem; border-radius: .6rem; object-fit: cover; background: #16131c; }
 	.head { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--muted); } .head .tick { margin-left: auto; } .rarity { padding: .05rem .5rem; border-radius: .4rem; background: var(--strong); color: var(--text); font-weight: 700; font-size: .78rem; }
 	.note { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .7rem; color: var(--warn); font-size: .88rem; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .5rem 1.6rem; } .rank { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: center; gap: .6rem; font-size: .92rem; } .rank.empty > :first-child { color: var(--warn); }
@@ -87,12 +89,14 @@
 		<div class="pager" data-pager="bottom"></div>
 	</section>
 	<section id="rank-view" role="tabpanel" hidden>
+		<div id="rank-filters" class="panel row"></div>
 		<div class="panel"><h2>Character ranks</h2><div id="ranks" class="grid"></div></div>
 		<div class="panel" id="bond-panel"><h2>Bond ranks</h2><div id="bonds" class="grid"></div></div>
 	</section>
 </main>
 <div id="bar"><div><button id="save" class="main">Save JSON</button><button id="copy" hidden>Copy JSON</button><div id="message" role="status"></div></div></div>
 <div id="menu" popover="auto"></div>
+<div id="peek" hidden></div>
 <dialog id="big" aria-label="Full screenshot"><img alt=""></dialog>
 <script>
 const key = new URLSearchParams(location.search).get('key');
@@ -107,9 +111,12 @@ const UPGRADES = [['Awaken', 'can be awakened'], ['Limit break', 'can be limit b
 const VALUES = ['cardId', 'level', 'training', 'rank', 'liveSkill', 'gekisoSkill', 'skip'];
 
 let data, items = [], tab = 'all', page = 0, shown = [], target = null, savedJson = '', saved = true;
-const byId = [new Map(), new Map()], ranksById = new Map(), bondsById = new Map();
+const byId = [new Map(), new Map()], ranksById = new Map(), bondsById = new Map(), people = new Map();
+const rankFilters = { order: '', people: new Set(), bands: new Set() };
+let pairs = [];
+const peopleList = () => [...people.values()].sort((a, b) => a.name.localeCompare(b.name)).map((person) => [person.id, person.name]);
 let tgwLevel = null, placeMenu = () => {};
-const filters = { text: '', names: new Set(), rarity: new Set(), rank: new Set(), upgrade: new Set(), low: null, high: null, show: '', order: '' };
+const filters = { text: '', people: new Set(), rarity: new Set(), rank: new Set(), upgrade: new Set(), low: null, high: null, show: '', order: '' };
 const cardOf = (item) => byId[item.kind].get(item.cardId);
 const title = (item) => `${KINDS[item.kind]} ${item.index + 1}`;
 const changed = (item) => VALUES.some((name) => item[name] !== item.start[name]);
@@ -137,12 +144,14 @@ function dropdown({ label, options, get, set, multi = false, search = false, all
 		node.classList.toggle('set', names.length > 0);
 	};
 	button.addEventListener('click', () => {
-		const menu = $('menu'), list = make('ul', { role: 'listbox', ariaLabel: label, ariaMultiSelectable: String(multi) }), entries = options();
+		const menu = $('menu'), list = make('ul', { role: 'listbox', ariaLabel: label, ariaMultiSelectable: String(multi) });
+		// Ticked ones are listed first. The order is set when the menu opens, so nothing moves under the mouse while picking.
+		const all = options(), ticked = multi ? all.filter(([value]) => chosen(value)) : [], entries = [...ticked, ...all.filter((entry) => !ticked.includes(entry))];
 		const find = make('input', { type: 'search', placeholder: 'Type to search', ariaLabel: `Search ${label}` });
 		const draw = () => {
 			const words = fold(find.value).split(/\s+/).filter(Boolean);
 			list.replaceChildren(...entries.filter(([, name]) => words.every((word) => fold(name).includes(word))).map(([value, name]) => {
-				const line = make('li', { role: 'option', tabIndex: -1, textContent: name, ariaSelected: String(chosen(value)) });
+				const line = make('li', { role: 'option', tabIndex: -1, textContent: name, className: ticked.length && ticked.length < all.length && value === ticked.at(-1)[0] ? 'cut' : '', ariaSelected: String(chosen(value)) });
 				line.addEventListener('click', () => {
 					if (!multi) { set(value); menu.hidePopover(); button.focus(); } else { const next = new Set(get()); next.has(value) ? next.delete(value) : next.add(value); set(next); line.ariaSelected = String(next.has(value)); }
 					show();
@@ -199,16 +208,65 @@ function stepper({ label, get, set, max, hint, by = 1, wide = false, hideLabel =
 	};
 	input.addEventListener('input', () => { const digits = input.value.replace(/\D/g, ''); if (digits === '0') { input.value = ''; return; } change(digits === '' ? null : Number(digits)); });
 	input.addEventListener('keydown', (event) => { const move = { ArrowUp: by, ArrowDown: -by, PageUp: 10, PageDown: -10 }[event.key]; if (move) { event.preventDefault(); change(Math.max(1, (get() ?? 0) + move)); } });
-	less.addEventListener('click', () => change((get() ?? 1 + by) - by)); more.addEventListener('click', () => change((get() ?? 0) + by));
+	const nudge = (up) => change(up ? (get() ?? 0) + by : Math.max(1, (get() ?? 1 + by) - by));
+	for (const [button, up] of [[less, false], [more, true]]) {
+		// Holding the button keeps going, a little faster after a while, until it is let go or the limit is reached.
+		button.addEventListener('pointerdown', (event) => {
+			if (event.button !== 0 || button.disabled) return;
+			event.preventDefault(); nudge(up);
+			let timer = 0, times = 0;
+			const again = () => { if (button.disabled || !button.isConnected) return stop(); nudge(up); times++; timer = setTimeout(again, times > 12 ? 35 : 90); };
+			const stop = () => { clearTimeout(timer); for (const name of ['pointerup', 'pointercancel', 'blur']) removeEventListener(name, stop); button.removeEventListener('pointerleave', stop); };
+			for (const name of ['pointerup', 'pointercancel', 'blur']) addEventListener(name, stop);
+			button.addEventListener('pointerleave', stop);
+			timer = setTimeout(again, 400);
+		});
+		// A click without a pointer comes from a screen reader or another tool.
+		button.addEventListener('click', (event) => { if (event.detail === 0) nudge(up); });
+	}
+	// Scrolling changes the number only in the box that was clicked, so moving over boxes cannot change cards by accident.
+	let turned = 0;
+	input.addEventListener('wheel', (event) => {
+		if (document.activeElement !== input) return;
+		event.preventDefault();
+		turned += event.deltaMode === 0 ? event.deltaY : event.deltaY * 34;
+		if (Math.abs(turned) >= 60) { nudge(turned < 0); turned = 0; }
+	}, { passive: false });
 	show();
 	return { node, show };
+}
+
+/** A rarity as the game's icon, or as text when the picture is missing. */
+function showRarity(holder, rarity) {
+	const name = RARITY[rarity] ?? '?';
+	if (holder.dataset.rarity === name) return;
+	holder.dataset.rarity = name;
+	holder.className = 'rarity'; holder.replaceChildren(name);
+	if (name === '?') return;
+	const icon = make('img', { alt: name, src: at('/picture', { name: `rarity-${rarity}` }) });
+	icon.addEventListener('load', () => { if (holder.dataset.rarity === name) { holder.className = 'rarity icon'; holder.replaceChildren(icon); } });
+}
+
+/** Shows who a rank belongs to while the mouse is on the name or its box is being edited. */
+function faces(row, name, people) {
+	const show = () => {
+		const peek = $('peek');
+		peek.replaceChildren(...people.map((person) => { const face = make('img', { alt: '', src: at('/picture', { name: `face-${person.id}` }) }), figure = make('figure', {}, face, make('figcaption', { textContent: person.short })); face.addEventListener('error', () => face.remove()); return figure; }));
+		peek.hidden = false;
+		const box = name.getBoundingClientRect(), size = peek.getBoundingClientRect();
+		peek.style.left = `${Math.max(8, Math.min(box.left, document.documentElement.clientWidth - size.width - 8))}px`;
+		peek.style.top = `${box.top - size.height - 8 > 8 ? box.top - size.height - 8 : box.bottom + 8}px`;
+	};
+	const hide = () => { $('peek').hidden = true; };
+	name.addEventListener('mouseenter', show); name.addEventListener('mouseleave', hide);
+	row.addEventListener('focusin', show); row.addEventListener('focusout', hide);
 }
 
 function tick(text, get, set) { const input = make('input', { type: 'checkbox', checked: get() }); input.addEventListener('change', () => set(input.checked)); return make('label', { className: 'tick' }, input, text); }
 
 function drawCard(item) {
 	const member = item.kind === MEMBER, rarity = make('span', { className: 'rarity' }), parts = [];
-	const update = () => { rarity.textContent = RARITY[cardOf(item)?.rarity] ?? '?'; parts.forEach((part) => part.show()); };
+	const update = () => { showRarity(rarity, cardOf(item)?.rarity); parts.forEach((part) => part.show()); };
 	const value = (name, label, more = {}) => { const part = stepper({ label, get: () => item[name], set: (next) => { item[name] = next; edited(); update(); }, max: () => 5, ...more }); parts.push(part); return part.node; };
 	const picker = dropdown({ label: `Card for ${title(item)}`, hideLabel: true, search: true, all: 'Choose a card', get: () => item.cardId, set: (next) => { item.cardId = next; edited(); update(); },
 		options: () => data.cards.filter((card) => card.kind === item.kind).sort((a, b) => a.name.localeCompare(b.name) || a.title.localeCompare(b.title)).map((card) => [card.id, `${card.name} · ${card.title}`]) });
@@ -238,8 +296,8 @@ const inTab = (item) => tab === 'all' || (tab === 'check' ? needsCheck(item) : S
 function filter() {
 	const words = fold(filters.text).split(/\s+/).filter(Boolean), level = (item) => item.level ?? 0;
 	shown = items.filter((item) => {
-		const card = cardOf(item), text = fold(`${title(item)} ${card?.title ?? ''} ${card?.name ?? ''}`);
-		return inTab(item) && words.every((word) => text.includes(word)) && (!filters.names.size || filters.names.has(card?.name)) && (!filters.rarity.size || filters.rarity.has(card?.rarity)) &&
+		const card = cardOf(item), text = fold(`${title(item)} ${card?.title ?? ''} ${card?.name ?? ''} ${(card?.characterIds ?? []).map((id) => people.get(id)?.name ?? '').join(' ')}`);
+		return inTab(item) && words.every((word) => text.includes(word)) && (!filters.people.size || (card?.characterIds ?? []).some((id) => filters.people.has(id))) && (!filters.rarity.size || filters.rarity.has(card?.rarity)) &&
 			(!filters.rank.size || filters.rank.has(item.rank)) && (!filters.upgrade.size || item.upgrades.some((upgrade) => filters.upgrade.has(upgrade))) && (filters.low === null || level(item) >= filters.low) && (filters.high === null || (item.level !== null && item.level <= filters.high)) &&
 			(!filters.show || (filters.show === 'skip' ? item.skip : changed(item)));
 	});
@@ -273,7 +331,7 @@ function draw() {
 }
 
 function refresh() { target = null; page = 0; filter(); draw(); }
-function clearFilters() { Object.assign(filters, { text: '', names: new Set(), rarity: new Set(), rank: new Set(), upgrade: new Set(), low: null, high: null, show: '', order: '' }); }
+function clearFilters() { Object.assign(filters, { text: '', people: new Set(), rarity: new Set(), rank: new Set(), upgrade: new Set(), low: null, high: null, show: '', order: '' }); }
 
 function drawFilters() {
 	const cards = items.filter(inTab).map(cardOf).filter(Boolean), one = (name) => ({ get: () => filters[name], set: (next) => { filters[name] = next; refresh(); } });
@@ -283,7 +341,7 @@ function drawFilters() {
 	const clear = make('button', { type: 'button', textContent: 'Clear filters' });
 	clear.addEventListener('click', () => { clearFilters(); drawFilters(); drawReady(); refresh(); });
 	$('filters').replaceChildren(make('label', {}, make('span', { className: 'label', textContent: 'Search' }), text),
-		dropdown({ label: tab === '0' ? 'Character' : 'Character or band', multi: true, search: true, options: () => [...new Set(cards.map((card) => card.name))].sort((a, b) => a.localeCompare(b)).map((name) => [name, name]), ...one('names') }).node,
+		dropdown({ label: 'Character', multi: true, search: true, options: peopleList, ...one('people') }).node,
 		dropdown({ label: 'Rarity', multi: true, options: () => [...new Set(cards.map((card) => card.rarity))].sort((a, b) => a - b).map((rarity) => [rarity, RARITY[rarity] ?? `Rarity ${rarity}`]), ...one('rarity') }).node,
 		level('low', 'Level from'), level('high', 'Level to'),
 		dropdown({ label: tab === '0' ? 'Awakening' : tab === '1' ? 'Limit break' : 'Awakening or limit break', multi: true, options: () => [1, 2, 3, 4, 5].map((rank) => [rank, String(rank)]), ...one('rank') }).node,
@@ -327,13 +385,32 @@ function goTo(kind, index) {
 	document.querySelector('.target')?.scrollIntoView({ block: 'center' });
 }
 
-function drawRanks(holder, entries, values, store) {
-	for (const [id, name] of entries) {
-		store.set(id, values[id] ?? null);
-		const row = make('div', { className: 'rank' }, make('span', { textContent: name })), mark = () => row.classList.toggle('empty', store.get(id) === null);
-		row.append(stepper({ label: name, hideLabel: true, max: () => 50, get: () => store.get(id), set: (next) => { store.set(id, next); edited(); mark(); } }).node);
-		mark(); $(holder).append(row);
-	}
+/** Both lists are drawn from the stored numbers, so sorting and filtering never lose an edit. */
+function drawRanks() {
+	const fits = (ids) => (!rankFilters.people.size || ids.some((id) => rankFilters.people.has(id))) && (!rankFilters.bands.size || ids.some((id) => rankFilters.bands.has(people.get(id).band)));
+	const list = (holder, store, entries) => {
+		const shownNow = entries.filter((entry) => fits(entry.ids)), value = (entry) => store.get(entry.id);
+		// Empty ones go last either way.
+		if (rankFilters.order) shownNow.sort((a, b) => (value(a) === null) - (value(b) === null) || (rankFilters.order === 'high' ? value(b) - value(a) : value(a) - value(b)) || a.place - b.place);
+		$(holder).replaceChildren(...(shownNow.length ? shownNow.map((entry) => {
+			const name = make('span', { textContent: entry.name }), row = make('div', { className: 'rank' }, name), mark = () => row.classList.toggle('empty', store.get(entry.id) === null);
+			row.append(stepper({ label: entry.name, hideLabel: true, max: () => 50, get: () => store.get(entry.id), set: (next) => { store.set(entry.id, next); edited(); mark(); } }).node);
+			faces(row, name, entry.ids.map((id) => people.get(id))); mark();
+			return row;
+		}) : [make('p', { textContent: 'None match these filters.' })]));
+	};
+	$('peek').hidden = true;
+	list('ranks', ranksById, [...people.values()].sort((a, b) => a.id - b.id).map((person, place) => ({ id: person.id, name: person.name, ids: [person.id], place })));
+	list('bonds', bondsById, pairs.map((bond, place) => ({ id: bond.id, name: `${people.get(bond.first).short} & ${people.get(bond.second).short}`, ids: [bond.first, bond.second], place })));
+}
+
+function drawRankFilters() {
+	const one = (name) => ({ get: () => rankFilters[name], set: (next) => { rankFilters[name] = next; drawRanks(); } });
+	const clear = make('button', { type: 'button', textContent: 'Clear filters' });
+	clear.addEventListener('click', () => { Object.assign(rankFilters, { order: '', people: new Set(), bands: new Set() }); drawRankFilters(); drawRanks(); });
+	$('rank-filters').replaceChildren(dropdown({ label: 'Order', options: () => [['', 'By character'], ['high', 'Highest first'], ['low', 'Lowest first']], ...one('order') }).node,
+		dropdown({ label: 'Character', multi: true, search: true, options: peopleList, ...one('people') }).node,
+		dropdown({ label: 'Band', multi: true, options: () => data.bands.slice().sort((a, b) => a.id - b.id).map((band) => [band.id, band.name]), ...one('bands') }).node, clear);
 }
 
 const filled = (store) => Object.fromEntries([...store].filter(([, value]) => value !== null));
@@ -347,11 +424,14 @@ async function load() {
 	$('player-label').textContent = data.bonuses.playerId ? 'Player ID (read from your phone)' : 'Player ID (11 digits)';
 	tgwLevel = data.bonuses.tgwRank ?? null;
 	$('tgw').append(stepper({ label: 'T.G.W card level', wide: true, max: () => 21, get: () => tgwLevel, set: (next) => { tgwLevel = next; edited(); } }).node);
-	const short = (name) => name.split(' / ').pop(), people = new Map(data.characters.map((person) => [person.id, short(person.name)])), pairs = data.bonds.slice().sort((a, b) => a.id - b.id);
-	const playable = new Set(pairs.flatMap((bond) => [bond.first, bond.second])), hasBonds = Object.keys(data.bonuses.bondRanks).length > 0;
-	drawRanks('ranks', data.characters.filter((person) => playable.has(person.id)).sort((a, b) => a.id - b.id).map((person) => [person.id, short(person.name)]), data.bonuses.characterRanks, ranksById);
-	if (hasBonds) drawRanks('bonds', pairs.map((bond) => [bond.id, `${people.get(bond.first)} & ${people.get(bond.second)}`]), data.bonuses.bondRanks, bondsById);
+	pairs = data.bonds.slice().sort((a, b) => a.id - b.id);
+	const inBonds = new Set(pairs.flatMap((bond) => [bond.first, bond.second])), hasBonds = Object.keys(data.bonuses.bondRanks).length > 0;
+	// Ave Mujica's members have a stage name and a real name, such as "Amoris / Nyamu Yūtenji".
+	for (const person of data.characters) if (inBonds.has(person.id)) people.set(person.id, { ...person, short: person.name.split(' / ').pop() });
+	for (const id of people.keys()) ranksById.set(id, data.bonuses.characterRanks[id] ?? null);
+	if (hasBonds) for (const bond of pairs) bondsById.set(bond.id, data.bonuses.bondRanks[bond.id] ?? null);
 	$('bond-panel').hidden = !hasBonds;
+	drawRankFilters(); drawRanks();
 	open(items.some((item) => item.kind === MEMBER) && items.some((item) => item.kind !== MEMBER) ? 'all' : items.length ? String(items[0].kind) : 'ranks');
 }
 

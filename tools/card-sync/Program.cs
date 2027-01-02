@@ -322,7 +322,7 @@ internal static class Program
         private void Review()
         {
             var readings = _cards.Values.SelectMany(cards => cards.Readings).ToArray();
-            using var server = new ReviewServer(catalog, readings, _bonuses, reading => File.ReadAllBytes(Path.Combine(folder, CardCollector.ImageName(reading))), folder);
+            using var server = new ReviewServer(catalog, readings, _bonuses, reading => File.ReadAllBytes(Path.Combine(folder, CardCollector.ImageName(reading))), new PictureStore(http, Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder))!, "Pictures")), folder);
             Console.WriteLine("Opening the correction page in your browser. It is only reachable from this PC.");
             var address = server.Start();
             Console.WriteLine($"If it does not open, use this address: {address}");

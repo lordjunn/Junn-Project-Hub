@@ -11,12 +11,13 @@ public sealed class ReviewServerTests : IDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("card-sync-test").FullName;
     private readonly ReviewServer _server;
     private readonly HttpClient _http = new();
+    private readonly FakeSite _site = new();
     private readonly Uri _page;
 
     public ReviewServerTests()
     {
         CardReading[] readings = [new() { Kind = CardKind.Member, Index = 0, CardId = 1, Level = 60, Training = 3 }];
-        _server = new(ReadingTests.Cards, readings, new() { TgwRank = 4 }, _ => [1, 2, 3], _folder);
+        _server = new(ReadingTests.Cards, readings, new() { TgwRank = 4 }, _ => [1, 2, 3], new(new HttpClient(_site), Path.Combine(_folder, "pictures")), _folder);
         _page = new(_server.Start());
     }
 
@@ -35,7 +36,7 @@ public sealed class ReviewServerTests : IDisposable
     {
         for (var run = 0; run < 400; run++)
         {
-            using var server = new ReviewServer(ReadingTests.Cards, [], new(), _ => null, _folder);
+            using var server = new ReviewServer(ReadingTests.Cards, [], new(), _ => null, new(_http, _folder), _folder);
             Assert.StartsWith("http://localhost:", server.Start());
         }
     }
@@ -49,6 +50,60 @@ public sealed class ReviewServerTests : IDisposable
         Assert.Equal(4, data.GetProperty("bonuses").GetProperty("tgwRank").GetInt32());
         Assert.Equal([1, 2, 3], await _http.GetByteArrayAsync(At("/image", "&kind=Member&index=0")));
         Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync(At("/image", "&kind=Member&index=9"))).StatusCode);
+    }
+
+    private sealed class FakeSite : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+        public byte[]? Answer = [0x89, 0x50, 0x4E, 0x47, 1];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            Asked.Add(request.RequestUri!.ToString());
+            return Task.FromResult(Answer is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : new(HttpStatusCode.OK) { Content = new ByteArrayContent(Answer) });
+        }
+    }
+
+    [Fact]
+    public async Task PicturesAreFetchedOnceAndKept()
+    {
+        for (var time = 0; time < 3; time++)
+        {
+            var reply = await _http.GetAsync(At("/picture", "&name=face-7"));
+            Assert.Equal("image/png", reply.Content.Headers.ContentType!.MediaType);
+        }
+
+        Assert.Equal("https://haneoka.org/img/160/assets/intl/Assets/AddressableResources/Character/Image/7/character_face_icon.png", Assert.Single(_site.Asked));
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(At("/picture", "&name=rarity-4"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task AMissingPictureIsSimplyNotThere()
+    {
+        _site.Answer = null;
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync(At("/picture", "&name=face-7"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync(At("/picture", "&name=face-7"))).StatusCode);
+        Assert.Single(_site.Asked);
+    }
+
+    [Fact]
+    public async Task SomethingThatIsNotAPictureIsNotKept()
+    {
+        _site.Answer = "<html>"u8.ToArray();
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync(At("/picture", "&name=rarity-3"))).StatusCode);
+        Assert.False(Directory.Exists(Path.Combine(_folder, "pictures")));
+    }
+
+    [Theory]
+    [InlineData("face-07")]
+    [InlineData("face-..%2F7")]
+    [InlineData("face-7-1")]
+    [InlineData("rarity-5")]
+    [InlineData("..%2Fsave")]
+    [InlineData("")]
+    public async Task OtherPictureNamesAreRefused(string name)
+    {
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync(At("/picture", "&name=" + name))).StatusCode);
+        Assert.Empty(_site.Asked);
     }
 
     [Theory]
@@ -83,7 +138,7 @@ public sealed class ReviewServerTests : IDisposable
         var reply = await Save("""{"playerId":"","cards":[{"kind":0,"index":0,"cardId":null,"skip":false}]}""");
         Assert.False(reply.GetProperty("saved").GetBoolean());
         Assert.Equal(2, reply.GetProperty("problems").GetArrayLength());
-        Assert.Empty(Directory.GetFiles(_folder));
+        Assert.Empty(Directory.GetFiles(_folder, "*.json"));
     }
 
     [Fact]

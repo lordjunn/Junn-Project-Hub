@@ -13,7 +13,7 @@ internal sealed record SaveReply(bool Saved, string? Path, string? Json, IReadOn
 /// The correction page. It listens on this PC only, and every request needs the random key in the address that
 /// Card Sync opens, so other websites and other devices cannot read or change anything.
 /// </summary>
-internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> readings, AccountBonuses bonuses, Func<CardReading, byte[]?> screenshot, string outputFolder) : IDisposable
+internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> readings, AccountBonuses bonuses, Func<CardReading, byte[]?> screenshot, PictureStore pictures, string outputFolder) : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private HttpListener _listener = new();
@@ -92,11 +92,15 @@ internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> r
                 await Send(context, 200, "text/html; charset=utf-8", Page());
                 break;
             case ("GET", "/data"):
-                await SendJson(context, new { catalog.Cards, catalog.Characters, catalog.Bonds, catalog.MemberCaps, catalog.SnapshotCaps, Readings = readings, Bonuses = bonuses });
+                await SendJson(context, new { catalog.Cards, catalog.Characters, catalog.Bands, catalog.Bonds, catalog.MemberCaps, catalog.SnapshotCaps, Readings = readings, Bonuses = bonuses });
                 break;
             case ("GET", "/image"):
                 var image = readings.FirstOrDefault(reading => reading.Kind.ToString() == request.QueryString["kind"] && reading.Index.ToString() == request.QueryString["index"]) is { } found ? screenshot(found) : null;
                 await Send(context, image is null ? 404 : 200, "image/png", image ?? []);
+                break;
+            case ("GET", "/picture"):
+                var picture = await pictures.GetAsync(request.QueryString["name"]);
+                await Send(context, picture is null ? 404 : 200, picture?.Type ?? "text/plain", picture?.Data ?? [], picture is null ? "no-store" : "private, max-age=86400");
                 break;
             case ("POST", "/save"):
                 await SendJson(context, Save(JsonSerializer.Deserialize<SaveRequest>(await Body(request), Json)!));
@@ -174,13 +178,13 @@ internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> r
     private static Task SendJson(HttpListenerContext context, object value) =>
         Send(context, 200, "application/json; charset=utf-8", JsonSerializer.SerializeToUtf8Bytes(value, Json));
 
-    private static async Task Send(HttpListenerContext context, int status, string type, byte[] body)
+    private static async Task Send(HttpListenerContext context, int status, string type, byte[] body, string keep = "no-store")
     {
         var response = context.Response;
         response.StatusCode = status;
         response.ContentType = type;
         response.ContentLength64 = body.Length;
-        response.Headers["Cache-Control"] = "no-store";
+        response.Headers["Cache-Control"] = keep;
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers["X-Content-Type-Options"] = "nosniff";
         response.Headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'";
