@@ -1146,6 +1146,7 @@
 	<header class="topbar">
 		<a class="brand" href="/">Junn's Workshop</a>
 		<nav aria-label="Main navigation">
+			<a href="/card-sync">Card sync</a>
 			<a href="https://github.com/lordjunn/junn-project-hub">Source</a>
 			{#if data.user}
 				<a href="/account">{data.user.name}</a>

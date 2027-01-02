@@ -3,6 +3,9 @@ node_modules
 
 # Output
 .output
+/tools/card-sync/bin/
+/tools/card-sync/obj/
+/tools/card-sync/publish/
 .vercel
 .netlify
 .wrangler
@@ -23,3 +26,6 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Private game account exports
+/starmoe-intl-*.json

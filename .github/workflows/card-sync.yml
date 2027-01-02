@@ -1,0 +1,85 @@
+name: Build Our Notes Card Sync
+
+on:
+  push:
+    branches: [main]
+    tags: ["card-sync-v*"]
+    paths:
+      - "tools/card-sync/**"
+      - ".github/workflows/card-sync.yml"
+      - "src/routes/card-sync/**"
+      - "docs/projects/our-notes-card-sync.md"
+  pull_request:
+    paths:
+      - "tools/card-sync/**"
+      - ".github/workflows/card-sync.yml"
+      - "src/routes/card-sync/**"
+      - "docs/projects/our-notes-card-sync.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test tools/card-sync/tests/CardSync.Tests.csproj --configuration Release
+
+      - name: Download official Android Platform Tools
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "platform-tools.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "platform-tools"
+          Invoke-WebRequest "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          "PLATFORM_TOOLS=$extract\platform-tools" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Publish portable Windows companion
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP "JunnCardSync"
+          dotnet publish tools/card-sync/CardSync.csproj `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            --output $publish
+          New-Item -ItemType Directory -Path (Join-Path $publish "platform-tools") -Force | Out-Null
+          Copy-Item (Join-Path $env:PLATFORM_TOOLS "adb.exe") (Join-Path $publish "platform-tools")
+          Copy-Item (Join-Path $env:PLATFORM_TOOLS "AdbWinApi.dll") (Join-Path $publish "platform-tools")
+          Copy-Item (Join-Path $env:PLATFORM_TOOLS "AdbWinUsbApi.dll") (Join-Path $publish "platform-tools")
+          $notice = Join-Path $env:PLATFORM_TOOLS "NOTICE.txt"
+          if (Test-Path $notice) { Copy-Item $notice $publish }
+          Copy-Item tools/card-sync/README.md (Join-Path $publish "README.txt")
+          $zip = Join-Path $env:RUNNER_TEMP "junn-card-sync-win-x64.zip"
+          Compress-Archive -Path (Join-Path $publish "*") -DestinationPath $zip -Force
+          "CARD_SYNC_ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload CI build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: junn-card-sync-win-x64
+          path: ${{ runner.temp }}/junn-card-sync-win-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/card-sync-v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME $env:CARD_SYNC_ZIP `
+            --title $env:GITHUB_REF_NAME `
+            --generate-notes

@@ -12,6 +12,12 @@ The first project is a calculator for planning Event PT, event badges, challenge
 
 See the [Event Reward Planner guide](./docs/projects/bang-dream-event-reward-planner.md) for its inputs, assumptions, skip behavior, and charts.
 
+### BanG Dream! Our Notes Card Sync
+
+The second project is a Windows app for BanG Dream! Our Notes. It uses USB debugging to go through your cards on an Android phone, reads their stats and your account ranks from the screen, and lets you check them before copying a JSON into Haneoka. It can also record videos for Haneoka's own importer. It does not read private game files.
+
+See the [Our Notes Card Sync guide](./docs/projects/our-notes-card-sync.md) for its scope and privacy boundary.
+
 ## Repository layout
 
 - `src/routes/` contains the hub pages and project experiences.

@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check your cards · Card Sync</title>
+<style>
+	:root { --bg: #17151d; --raised: #211e2a; --field: #16131c; --line: #393442; --edge: #665b87; --text: #f4f0fb; --muted: #c3bdce; --accent: #b8a8ff; --strong: #3f3567; --hover: #51458a; --warn: #ffcf7a; --good: #9be0b0; color-scheme: dark; }
+	* { box-sizing: border-box; }
+	body { margin: 0; background: radial-gradient(ellipse at top, #29233b 0, var(--bg) 46rem) no-repeat var(--bg); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
+	main { max-width: 84rem; margin: 0 auto; padding: clamp(1rem, 3vw, 2rem) clamp(1rem, 3vw, 2rem) 8rem; }
+	h1 { margin: 0 0 .3rem; font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: -.02em; line-height: 1.15; }
+	h2 { margin: 0 0 .8rem; font-size: 1.15rem; }
+	p { margin: 0; color: var(--muted); }
+	button, input { font: inherit; color: var(--text); }
+	button { cursor: pointer; background: transparent; border: 1px solid var(--edge); border-radius: .6rem; padding: .45rem .8rem; } button:hover:not(:disabled) { background: #2d2840; } button:disabled { opacity: .4; cursor: default; }
+	button.main { background: var(--strong); font-weight: 650; } button.main:hover:not(:disabled) { background: var(--hover); }
+	button.link { padding: 0 .2rem; border: 0; color: var(--accent); text-decoration: underline; }
+	input[type="text"], input[type="search"] { min-width: 0; background: var(--field); border: 1px solid var(--edge); border-radius: .6rem; padding: .45rem .65rem; }
+	:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+	.label { display: block; margin-bottom: .2rem; font-size: .8rem; color: var(--muted); } .hint { font-size: .76rem; color: var(--muted); }
+	.panel { padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: color-mix(in srgb, var(--raised) 94%, transparent); margin-bottom: 1rem; }
+	.row { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
+	#top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem 2rem; align-items: end; margin-bottom: 1.2rem; } #player { width: 10.5rem; letter-spacing: .03em; }
+	details > summary { cursor: pointer; font-weight: 600; } details[open] > summary { margin-bottom: .6rem; } details .row { margin: .7rem 0; align-items: center; }
+
+	#tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.2rem 0 1rem; }
+	#tabs button { border-radius: 999px; padding: .45rem 1rem; } #tabs button[aria-selected="true"] { background: var(--strong); border-color: var(--accent); font-weight: 650; }
+	#tabs .flag { margin-left: auto; border-color: var(--warn); color: var(--warn); } #tabs .flag[aria-selected="true"] { background: var(--warn); border-color: var(--warn); color: #2b1f00; }
+	.badge { margin-left: .4rem; padding: .05rem .5rem; border-radius: 999px; background: #0005; font-size: .8rem; }
+
+	.pick { display: flex; align-items: center; gap: .5rem; width: 100%; background: var(--field); text-align: left; padding: .45rem .65rem; } .pick::after { content: ""; flex: none; width: .5rem; height: .5rem; margin: -.25rem .15rem 0 auto; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); } .pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	:is(#filters, #rank-filters) .pick { min-width: 7.5rem; max-width: 15rem; } :is(#filters, #rank-filters) .set .pick { border-color: var(--accent); }
+	#menu { position: fixed; inset: auto; margin: 0; padding: 0 .4rem .4rem; width: max-content; max-width: min(26rem, 94vw); max-height: 22rem; overflow: auto; border: 1px solid var(--edge); border-radius: .8rem; background: #262233; color: var(--text); box-shadow: 0 1rem 2.5rem #000a; }
+	#menu .find { position: sticky; top: 0; z-index: 1; padding: .4rem 0; background: #262233; } #menu input { width: 100%; } #menu input:focus-visible { outline-offset: -3px; } #menu li.cut { margin-bottom: .35rem; box-shadow: 0 .18rem 0 -.1rem var(--line); } #menu ul { margin: 0; padding: 0; list-style: none; } #menu ul:first-child { padding-top: .4rem; }
+	#menu .groups { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .4rem; padding: .15rem .2rem .55rem; border-bottom: 1px solid var(--line); } #menu .groups[hidden] { display: none; } #menu .groups button { padding: .25rem .7rem; border-radius: 999px; font-size: .85rem; } #menu .groups button[aria-pressed="true"] { background: var(--strong); border-color: var(--accent); color: var(--accent); font-weight: 650; } #menu .groups button:focus-visible { outline-offset: -2px; }
+	#menu li { display: flex; align-items: center; gap: .55rem; padding: .38rem .6rem; border-radius: .45rem; cursor: pointer; } #menu li:hover, #menu li:focus { background: var(--strong); outline: none; }
+	#menu li[aria-selected="true"] { color: var(--accent); font-weight: 650; } #menu[data-multi] li::before { content: ""; flex: none; width: 1.05rem; height: 1.05rem; border: 2px solid var(--edge); border-radius: .3rem; } #menu[data-multi] li[aria-selected="true"]::before { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px #262233; }
+
+	.step { display: grid; grid-template-columns: 1.9rem minmax(1.8rem, 1fr) 1.9rem; border: 1px solid var(--edge); border-radius: .6rem; background: var(--field); overflow: hidden; } .step:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+	.step button { padding: 0; border: 0; border-radius: 0; background: #2a2538; font-size: 1.15rem; line-height: 1; } .step button:hover:not(:disabled) { background: var(--hover); } .step input { width: 100%; padding: .4rem 0; border: 0; border-radius: 0; background: transparent; text-align: center; outline: none; }
+	.step.wide { width: 7.2rem; } .step.over { border-color: var(--warn); } .step.hit { animation: hit .35s; } @keyframes hit { 50% { border-color: var(--warn); background: #4a3b1c; } }
+	.tick { display: inline-flex; align-items: center; gap: .45rem; font-size: .85rem; color: var(--muted); cursor: pointer; } .tick input { appearance: none; width: 1.1rem; height: 1.1rem; margin: 0; border: 2px solid var(--edge); border-radius: .3rem; background: var(--field); cursor: pointer; } .tick input:checked { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--raised); }
+
+	#ready { align-items: center; gap: .5rem; margin-bottom: 1rem; } .ups { display: flex; flex-wrap: wrap; gap: .35rem; } .up { padding: .1rem .6rem; border: 1px solid var(--edge); border-radius: 999px; color: var(--muted); font-size: .8rem; } .up.first { border-color: var(--good); color: var(--good); } #ready .up { padding: .25rem .8rem; font-size: .88rem; } #ready .up[aria-pressed="true"] { background: var(--strong); color: var(--text); }
+	.pager { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .8rem 0; min-height: 2.6rem; color: var(--muted); font-size: .92rem; } .pager > span:first-child { margin-right: auto; }
+	#cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 1rem; scroll-margin-top: 1rem; }
+	.card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; border: 1px solid var(--line); border-radius: 1rem; background: var(--raised); overflow: hidden; } .card.check { border-color: var(--warn); } .card.target { outline: 3px solid var(--accent); } .card.skipped :is(.values, .shot) { opacity: .35; }
+	.shot { padding: 0; border: 0; border-radius: 0; display: block; background: #000; cursor: zoom-in; } .shot img { display: block; width: 100%; aspect-ratio: 2664 / 1200; object-fit: cover; }
+	.fields, .values { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; } .fields { padding: .8rem; } .numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+	.rarity.icon { padding: 0; background: none; line-height: 0; } .rarity.icon img { height: 1.7rem; }
+	#peek { position: fixed; z-index: 5; display: flex; gap: .8rem; padding: .7rem; border: 1px solid var(--edge); border-radius: .9rem; background: #262233; box-shadow: 0 1rem 2.5rem #000a; pointer-events: none; } #peek figure { margin: 0; text-align: center; font-size: .82rem; } #peek img { display: block; width: 6.5rem; height: 6.5rem; margin: 0 auto .35rem; border-radius: .6rem; object-fit: cover; background: #16131c; }
+	.head { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--muted); } .head .tick { margin-left: auto; } .rarity { padding: .05rem .5rem; border-radius: .4rem; background: var(--strong); color: var(--text); font-weight: 700; font-size: .78rem; }
+	.note { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .7rem; color: var(--warn); font-size: .88rem; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .5rem 1.6rem; } .rank { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: center; gap: .6rem; font-size: .92rem; } .rank.empty > :first-child { color: var(--warn); }
+	#bar { position: fixed; inset: auto 0 0; padding: .8rem clamp(1rem, 3vw, 2rem); border-top: 1px solid var(--line); background: var(--raised); } #bar > div { max-width: 84rem; margin: 0 auto; display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
+	#message { max-height: 9rem; overflow: auto; flex: 1 1 22rem; font-size: .93rem; } #message ul { margin: 0; padding-left: 1.1rem; } .good { color: var(--good); } .bad { color: var(--warn); }
+	#big { max-width: 96vw; max-height: 94vh; padding: 0; border: 1px solid var(--edge); border-radius: .8rem; background: #000; } #big::backdrop { background: #000c; } #big img { display: block; max-width: 95vw; max-height: 92vh; cursor: zoom-out; }
+	.none { padding: 2rem; text-align: center; } [hidden] { display: none !important; }
+	@media (max-width: 48rem) { #top { grid-template-columns: 1fr; } #tabs .flag { margin-left: 0; } #filters > *, #filters .pick { max-width: none; flex: 1 1 9rem; } }
+	@media (prefers-reduced-motion: reduce) { .step.hit { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+	<div id="top">
+		<div>
+			<h1>Check your cards</h1>
+			<p>Compare each picture with its values and fix anything wrong. An empty box is left out of the file. This page runs on your PC only.</p>
+		</div>
+		<div class="row">
+			<label><span class="label" id="player-label">Player ID</span><input id="player" type="text" inputmode="numeric" maxlength="11" autocomplete="off"></label>
+			<div id="tgw"></div>
+		</div>
+	</div>
+	<details class="panel">
+		<summary>Compare with an older export</summary>
+		<p>Choose an account JSON to see which cards this run missed or added. The file is only compared, not saved.</p>
+		<div class="row"><button type="button" id="old-button">Choose a file</button><span id="old-name" class="hint">No file chosen</span><input id="old" type="file" accept=".json,application/json" hidden></div>
+		<div id="compare" role="status"></div>
+	</details>
+
+	<div id="tabs" role="tablist" aria-label="What to check"></div>
+
+	<section id="card-view" role="tabpanel">
+		<div id="ready" class="row" role="group" aria-label="Ready to upgrade in the game"></div>
+		<div id="filters" class="panel row"></div>
+		<div class="pager" data-pager="top"></div>
+		<div id="cards"></div>
+		<div class="pager" data-pager="bottom"></div>
+	</section>
+	<section id="rank-view" role="tabpanel" hidden>
+		<div id="rank-filters" class="panel row"></div>
+		<div class="panel"><h2>Character ranks</h2><div id="ranks" class="grid"></div></div>
+		<div class="panel" id="bond-panel"><h2>Bond ranks</h2><div id="bonds" class="grid"></div></div>
+		<div class="panel" id="item-panel"><h2>Band items</h2><div id="band-items" class="grid"></div></div>
+	</section>
+</main>
+<div id="bar"><div><button id="save" class="main">Save JSON</button><button id="copy" hidden>Copy JSON</button><div id="message" role="status"></div></div></div>
+<div id="menu" popover="auto"></div>
+<div id="peek" hidden></div>
+<dialog id="big" aria-label="Full screenshot"><img alt=""></dialog>
+<script>
+const key = new URLSearchParams(location.search).get('key');
+const at = (path, query = {}) => path + '?' + new URLSearchParams({ key, ...query });
+const $ = (id) => document.getElementById(id);
+const make = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
+const fold = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const KINDS = ['Member', 'Snapshot'], PER_PAGE = 12, MEMBER = 0;
+const RARITY = { 2: 'R', 3: 'SR', 4: 'SSR', 10: 'EX', 20: 'BD' };
+// In the order of the app's Upgrade list.
+const UPGRADES = [['Awaken', 'can be awakened'], ['Limit break', 'can be limit broken'], ['Level up', 'can be levelled up'], ['General pieces?', 'is marked for awakening, but your general and band pieces alone could explain it']];
+const VALUES = ['cardId', 'level', 'training', 'rank', 'liveSkill', 'gekisoSkill', 'skip'];
+
+let data, items = [], tab = 'all', page = 0, shown = [], target = null, savedJson = '', saved = true;
+const byId = [new Map(), new Map()], ranksById = new Map(), bondsById = new Map(), itemsById = new Map(), people = new Map();
+const rankFilters = { order: '', people: new Set(), bands: new Set() };
+let pairs = [];
+const peopleList = () => [...people.values()].sort((a, b) => a.name.localeCompare(b.name)).map((person) => [person.id, person.name]);
+const bandList = () => data.bands.slice().sort((a, b) => a.id - b.id).map((band) => [band.name, [...people.values()].filter((person) => person.band === band.id).map((person) => person.id)]).filter(([, ids]) => ids.length);
+let tgwLevel = null, placeMenu = () => {};
+const filters = { text: '', people: new Set(), rarity: new Set(), rank: new Set(), upgrade: new Set(), low: null, high: null, show: '', order: '' };
+const cardOf = (item) => byId[item.kind].get(item.cardId);
+const title = (item) => `${KINDS[item.kind]} ${item.index + 1}`;
+const changed = (item) => VALUES.some((name) => item[name] !== item.start[name]);
+const needsCheck = (item) => item.notes.length > 0 && !item.checked;
+const edited = () => { saved = false; };
+
+/** The highest level a card can have: from its training or limit break, or the card's own maximum when that is empty. */
+function levelLimit(item) {
+	const card = cardOf(item);
+	if (!card) return 90;
+	const member = item.kind === MEMBER, stage = member ? item.training : item.rank;
+	const caps = (member ? data.memberCaps : data.snapshotCaps).filter((row) => row.key === (member ? card.rarity : card.rankGroup));
+	return caps.find((row) => row.stage === stage)?.cap ?? Math.max(...caps.map((row) => row.cap), 1);
+}
+
+/**
+ * One menu is shared by every dropdown, so 99 cards are only listed while a menu is open.
+ * `groups` adds buttons above the list that tick several entries at once, such as a whole band.
+ */
+function dropdown({ label, options, get, set, multi = false, search = false, groups = () => [], all = 'All', hideLabel = false }) {
+	const text = make('span'), button = make('button', { type: 'button', className: 'pick', ariaHasPopup: 'listbox', ariaExpanded: 'false' }, text);
+	const node = make('div', {}, ...(hideLabel ? [] : [make('span', { className: 'label', textContent: label })]), button);
+	const chosen = (value) => (multi ? get().has(value) : get() === value);
+	const show = () => {
+		const whole = groups().filter(([, values]) => values.every(chosen)), inWhole = new Set(whole.flatMap(([, values]) => values));
+		const names = [...whole.map(([name]) => name), ...options().filter(([value]) => value !== '' && chosen(value) && !inWhole.has(value)).map(([, name]) => name)];
+		text.textContent = !names.length ? options().find(([value]) => value === '' && chosen(''))?.[1] ?? all : names.length > 2 ? `${names.length} chosen` : names.join(', ');
+		button.ariaLabel = `${label}: ${text.textContent}`;
+		node.classList.toggle('set', names.length > 0);
+	};
+	button.addEventListener('click', () => {
+		const menu = $('menu'), list = make('ul', { role: 'listbox', ariaLabel: label, ariaMultiSelectable: String(multi) });
+		// Ticked ones are listed first. The order is set when the menu opens, so nothing moves under the mouse while picking.
+		const all = options(), ticked = multi ? all.filter(([value]) => chosen(value)) : [], entries = [...ticked, ...all.filter((entry) => !ticked.includes(entry))];
+		const find = make('input', { type: 'search', placeholder: 'Type to search', ariaLabel: `Search ${label}` });
+		const shortcuts = make('div', { className: 'groups', role: 'group', ariaLabel: `${label} groups` });
+		const chips = groups().map(([name, values]) => {
+			const chip = make('button', { type: 'button', textContent: name });
+			chip.addEventListener('click', () => { const next = new Set(get()), all = values.every((value) => next.has(value)); for (const value of values) all ? next.delete(value) : next.add(value); set(next); draw(); show(); });
+			return [chip, name, values];
+		});
+		shortcuts.append(...chips.map(([chip]) => chip));
+		const draw = () => {
+			const words = fold(find.value).split(/\s+/).filter(Boolean), matches = (name) => words.every((word) => fold(name).includes(word));
+			for (const [chip, name, values] of chips) { chip.hidden = !matches(name); chip.ariaPressed = String(values.every(chosen)); }
+			shortcuts.hidden = chips.every(([chip]) => chip.hidden);
+			list.replaceChildren(...entries.filter(([, name]) => matches(name)).map(([value, name]) => {
+				const line = make('li', { role: 'option', tabIndex: -1, textContent: name, className: ticked.length && ticked.length < all.length && value === ticked.at(-1)[0] ? 'cut' : '', ariaSelected: String(chosen(value)) });
+				line.addEventListener('click', () => {
+					if (!multi) { set(value); menu.hidePopover(); button.focus(); } else { const next = new Set(get()); next.has(value) ? next.delete(value) : next.add(value); set(next); line.ariaSelected = String(next.has(value)); for (const [chip, , values] of chips) chip.ariaPressed = String(values.every(chosen)); }
+					show();
+				});
+				return line;
+			}));
+		};
+		find.addEventListener('input', draw);
+		draw();
+		menu.replaceChildren(...(search ? [make('div', { className: 'find' }, find)] : []), ...(chips.length ? [shortcuts] : []), list);
+		multi ? menu.dataset.multi = '' : delete menu.dataset.multi;
+		menu.onkeydown = (event) => {
+			const open = chips.map(([chip]) => chip).filter((chip) => !chip.hidden), stops = [find, ...open], onChip = open.includes(document.activeElement);
+			const lines = [...list.children], here = lines.indexOf(document.activeElement), move = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: lines.length - 1 }[event.key];
+			if (move !== undefined && !(document.activeElement === find && (event.key === 'Home' || event.key === 'End'))) { event.preventDefault(); move < 0 && search ? find.focus() : lines[Math.min(Math.max(move, 0), lines.length - 1)]?.focus(); }
+			if (!onChip && (event.key === 'Enter' || (event.key === ' ' && document.activeElement !== find))) { event.preventDefault(); (lines[Math.max(here, 0)] ?? open[0])?.click(); }
+			// Tab goes from the search box through the group buttons, then out of the menu.
+			if (event.key === 'Tab' && !(open.length && stops[stops.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1)] && stops.includes(document.activeElement))) menu.hidePopover();
+		};
+		menu.ontoggle = (event) => { button.ariaExpanded = String(event.newState === 'open'); };
+		menu.showPopover();
+		// Filtering changes the page's length, so the menu follows its button instead of closing.
+		placeMenu = () => {
+			const box = button.getBoundingClientRect();
+			if (!button.isConnected || box.bottom < 0 || box.top > innerHeight) { menu.hidePopover(); return; }
+			menu.style.minWidth = `${box.width}px`;
+			const size = menu.getBoundingClientRect(), below = innerHeight - box.bottom - 12;
+			menu.style.left = `${Math.max(8, Math.min(box.left, document.documentElement.clientWidth - size.width - 8))}px`;
+			menu.style.top = `${below < size.height && box.top > below ? Math.max(8, box.top - size.height - 4) : box.bottom + 4}px`;
+		};
+		placeMenu();
+		const first = list.querySelector('[aria-selected="true"]') ?? list.firstElementChild;
+		search ? find.focus() : first?.focus();
+		first?.scrollIntoView({ block: 'nearest' });
+	});
+	show();
+	return { node, show };
+}
+
+/** A number box with its own buttons. It cannot go past its limit, whether typed, clicked or stepped with the arrow keys. */
+function stepper({ label, get, set, max, hint, by = 1, empty = 0, settle = () => {}, wide = false, hideLabel = false }) {
+	const input = make('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', ariaLabel: label });
+	const less = make('button', { type: 'button', textContent: '−', tabIndex: -1, ariaLabel: `Lower ${label}` }), more = make('button', { type: 'button', textContent: '+', tabIndex: -1, ariaLabel: `Raise ${label}` });
+	const box = make('div', { className: 'step' + (wide ? ' wide' : '') }, less, input, more), note = make('span', { className: 'hint' });
+	const node = make('div', {}, ...(hideLabel ? [] : [make('span', { className: 'label', textContent: label })]), box, ...(hint ? [note] : []));
+	const show = () => {
+		const value = get();
+		if (document.activeElement !== input || input.value !== String(value ?? '')) input.value = value ?? '';
+		less.disabled = (value ?? empty) <= 1; more.disabled = value !== null && value >= max();
+		box.classList.toggle('over', value !== null && value > max());
+		if (hint) note.textContent = hint();
+	};
+	const change = (value) => {
+		if (value !== null && value > max()) { value = max(); box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); }
+		set(value !== null && value < 1 ? 1 : value); show();
+	};
+	// `empty` is what an empty box counts from, and `settle` runs once a new number is final. Typing 45 passes through 4, so typing waits for a pause.
+	let typing = 0;
+	const finish = () => { clearTimeout(typing); settle(); };
+	input.addEventListener('blur', finish);
+	input.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(finish, 1000); const digits = input.value.replace(/\D/g, ''); if (digits === '0') { input.value = ''; return; } change(digits === '' ? null : Number(digits)); });
+	input.addEventListener('keydown', (event) => { const move = { ArrowUp: by, ArrowDown: -by, PageUp: 10, PageDown: -10 }[event.key]; if (event.key === 'Enter') finish(); if (move) { event.preventDefault(); Math.abs(move) === by ? nudge(move > 0) : change(Math.max(1, (get() ?? empty) + move)); } });
+	// Steps of 10 land on 10, 20, 30 from any number.
+	const nudge = (up) => { const value = get() ?? empty, next = up ? Math.floor(value / by) * by + by : Math.max(1, Math.ceil(value / by) * by - by); change(get() === null ? Math.min(next, max()) : next); finish(); };
+	for (const [button, up] of [[less, false], [more, true]]) {
+		// Holding the button keeps going, a little faster after a while, until it is let go or the limit is reached.
+		button.addEventListener('pointerdown', (event) => {
+			if (event.button !== 0 || button.disabled) return;
+			event.preventDefault(); nudge(up);
+			let timer = 0, times = 0;
+			const again = () => { if (button.disabled || !button.isConnected) return stop(); nudge(up); times++; timer = setTimeout(again, times > 12 ? 35 : 90); };
+			const stop = () => { clearTimeout(timer); for (const name of ['pointerup', 'pointercancel', 'blur']) removeEventListener(name, stop); button.removeEventListener('pointerleave', stop); };
+			for (const name of ['pointerup', 'pointercancel', 'blur']) addEventListener(name, stop);
+			button.addEventListener('pointerleave', stop);
+			timer = setTimeout(again, 400);
+		});
+		// A click without a pointer comes from a screen reader or another tool.
+		button.addEventListener('click', (event) => { if (event.detail === 0) nudge(up); });
+	}
+	// Scrolling changes the number only in the box that was clicked, so moving over boxes cannot change cards by accident.
+	let turned = 0;
+	input.addEventListener('wheel', (event) => {
+		if (document.activeElement !== input) return;
+		event.preventDefault();
+		turned += event.deltaMode === 0 ? event.deltaY : event.deltaY * 34;
+		if (Math.abs(turned) >= 60) { nudge(turned < 0); turned = 0; }
+	}, { passive: false });
+	show();
+	return { node, show };
+}
+
+/** A rarity as the game's icon, or as text when the picture is missing. */
+function showRarity(holder, rarity) {
+	const name = RARITY[rarity] ?? '?';
+	if (holder.dataset.rarity === name) return;
+	holder.dataset.rarity = name;
+	holder.className = 'rarity'; holder.replaceChildren(name);
+	if (name === '?') return;
+	const icon = make('img', { alt: name, src: at('/picture', { name: `rarity-${rarity}` }) });
+	icon.addEventListener('load', () => { if (holder.dataset.rarity === name) { holder.className = 'rarity icon'; holder.replaceChildren(icon); } });
+}
+
+/** Shows who a rank belongs to while the mouse is on the name or its box is being edited. */
+function faces(row, name, people) {
+	const show = () => {
+		const peek = $('peek');
+		peek.replaceChildren(...people.map((person) => { const face = make('img', { alt: '', src: at('/picture', { name: `face-${person.id}` }) }), figure = make('figure', {}, face, make('figcaption', { textContent: person.short })); face.addEventListener('error', () => face.remove()); return figure; }));
+		peek.hidden = false;
+		const box = name.getBoundingClientRect(), size = peek.getBoundingClientRect();
+		peek.style.left = `${Math.max(8, Math.min(box.left, document.documentElement.clientWidth - size.width - 8))}px`;
+		peek.style.top = `${box.top - size.height - 8 > 8 ? box.top - size.height - 8 : box.bottom + 8}px`;
+	};
+	const hide = () => { $('peek').hidden = true; };
+	name.addEventListener('mouseenter', show); name.addEventListener('mouseleave', hide);
+	row.addEventListener('focusin', show); row.addEventListener('focusout', hide);
+}
+
+function tick(text, get, set) { const input = make('input', { type: 'checkbox', checked: get() }); input.addEventListener('change', () => set(input.checked)); return make('label', { className: 'tick' }, input, text); }
+
+function drawCard(item) {
+	const member = item.kind === MEMBER, rarity = make('span', { className: 'rarity' }), parts = [];
+	const update = () => { showRarity(rarity, cardOf(item)?.rarity); parts.forEach((part) => part.show()); };
+	const value = (name, label, more = {}) => { const part = stepper({ label, get: () => item[name], set: (next) => { item[name] = next; edited(); update(); }, max: () => 5, ...more }); parts.push(part); return part.node; };
+	const picker = dropdown({ label: `Card for ${title(item)}`, hideLabel: true, search: true, all: 'Choose a card', get: () => item.cardId, set: (next) => { item.cardId = next; edited(); update(); },
+		options: () => data.cards.filter((card) => card.kind === item.kind).sort((a, b) => a.name.localeCompare(b.name) || a.title.localeCompare(b.title)).map((card) => [card.id, `${card.name} · ${card.title}`]) });
+	const level = value('level', 'Level', { max: () => levelLimit(item), hint: () => (item.level > levelLimit(item) ? `Too high: limit ${levelLimit(item)}` : `up to ${levelLimit(item)}`) });
+	const source = at('/image', { kind: KINDS[item.kind], index: item.index });
+	const shot = make('button', { type: 'button', className: 'shot', ariaLabel: `Enlarge the screenshot of ${title(item)}` }, make('img', { loading: 'lazy', src: source, alt: '' }));
+	shot.addEventListener('click', () => { $('big').firstElementChild.src = source; $('big').showModal(); });
+	const node = make('article', { className: 'card' + (needsCheck(item) ? ' check' : '') + (item === target ? ' target' : '') });
+	const dim = () => node.classList.toggle('skipped', item.skip);
+	const fields = make('div', { className: 'fields' },
+		make('div', { className: 'head' }, rarity, title(item), tick('Leave out', () => item.skip, (next) => { item.skip = next; edited(); dim(); })),
+		make('div', { className: 'values' }, picker.node,
+			make('div', { className: 'numbers' }, level, ...(member ? [value('training', 'Training')] : []), value('rank', member ? 'Awakening' : 'Limit break'), ...(member ? [value('liveSkill', 'LIVE skill'), value('gekisoSkill', 'GEKISO skill')] : []))));
+	if (item.upgrades.length) fields.append(make('div', { className: 'ups' }, ...item.upgrades.map((upgrade) => make('span', { className: 'up' + (upgrade < 2 ? ' first' : ''), textContent: UPGRADES[upgrade][0] + (upgrade === 3 && item.neededPieces ? ` ${item.otherPieces}, needs ${item.neededPieces}` : ''), title: `In the game this card ${UPGRADES[upgrade][1]}` }))));
+	if (needsCheck(item)) {
+		const fine = make('button', { type: 'button', className: 'link', textContent: 'Looks right' });
+		fine.addEventListener('click', () => { item.checked = true; drawTabs(); if (tab === 'check') { filter(); draw(); } else { note.remove(); node.classList.remove('check'); } });
+		const note = make('div', { className: 'note' }, item.notes.join(' '), fine);
+		fields.append(note);
+	}
+	node.append(shot, fields); dim(); update();
+	return node;
+}
+
+const inTab = (item) => tab === 'all' || (tab === 'check' ? needsCheck(item) : String(item.kind) === tab);
+
+function filter() {
+	const words = fold(filters.text).split(/\s+/).filter(Boolean), level = (item) => item.level ?? 0;
+	shown = items.filter((item) => {
+		const card = cardOf(item), text = fold(`${title(item)} ${card?.title ?? ''} ${card?.name ?? ''} ${(card?.characterIds ?? []).map((id) => people.get(id)?.name ?? '').join(' ')}`);
+		return inTab(item) && words.every((word) => text.includes(word)) && (!filters.people.size || (card?.characterIds ?? []).some((id) => filters.people.has(id))) && (!filters.rarity.size || filters.rarity.has(card?.rarity)) &&
+			(!filters.rank.size || filters.rank.has(item.rank)) && (!filters.upgrade.size || item.upgrades.some((upgrade) => filters.upgrade.has(upgrade))) && (filters.low === null || level(item) >= filters.low) && (filters.high === null || (item.level !== null && item.level <= filters.high)) &&
+			(!filters.show || (filters.show === 'skip' ? item.skip : changed(item)));
+	});
+	const inGame = (a, b) => a.kind - b.kind || a.index - b.index;
+	if (filters.order === 'name') shown.sort((a, b) => (cardOf(a)?.name ?? '').localeCompare(cardOf(b)?.name ?? '') || inGame(a, b));
+	if (filters.order === 'high') shown.sort((a, b) => level(b) - level(a) || inGame(a, b));
+	if (filters.order === 'low') shown.sort((a, b) => level(a) - level(b) || inGame(a, b));
+}
+
+const pages = () => Math.max(1, Math.ceil(shown.length / PER_PAGE));
+function turn(by) { const next = Math.min(Math.max(0, page + by), pages() - 1); if (next === page) return false; page = next; target = null; draw(); return true; }
+
+function draw() {
+	page = Math.min(Math.max(0, page), pages() - 1);
+	const from = page * PER_PAGE, here = shown.slice(from, from + PER_PAGE), all = items.filter(inTab).length;
+	$('cards').replaceChildren(...(here.length ? here.map(drawCard) : [make('p', { className: 'none', textContent: 'No cards match these filters.' })]));
+	for (const pager of document.querySelectorAll('[data-pager]')) {
+		const bottom = pager.dataset.pager === 'bottom';
+		const go = (text, by, off) => {
+			const button = make('button', { type: 'button', textContent: text, disabled: off });
+			button.addEventListener('click', () => {
+				turn(by);
+				const again = [...pager.querySelectorAll('button')]; (again[by < 0 ? 0 : 1]?.disabled ? again[by < 0 ? 1 : 0] : again[by < 0 ? 0 : 1])?.focus({ preventScroll: true });
+				if (bottom) $('cards').scrollIntoView({ block: 'start' });
+			});
+			return button;
+		};
+		pager.replaceChildren(make('span', { textContent: here.length ? `${from + 1} to ${from + here.length} of ${shown.length}${shown.length < all ? ` (${all} in total)` : ''}` : '' }),
+			...(pages() > 1 ? [go('Previous', -1, page === 0), make('span', { textContent: `Page ${page + 1} of ${pages()}` }), go('Next', 1, page === pages() - 1)] : []));
+	}
+}
+
+function refresh() { target = null; page = 0; filter(); draw(); }
+function clearFilters() { Object.assign(filters, { text: '', people: new Set(), rarity: new Set(), rank: new Set(), upgrade: new Set(), low: null, high: null, show: '', order: '' }); }
+
+function drawFilters() {
+	const cards = items.filter(inTab).map(cardOf).filter(Boolean), one = (name) => ({ get: () => filters[name], set: (next) => { filters[name] = next; refresh(); } });
+	const text = make('input', { type: 'search', placeholder: 'Title, name or number', value: filters.text });
+	text.addEventListener('input', () => { filters.text = text.value; refresh(); });
+	// The two levels push each other, so "from" is never above "to".
+	const levels = {}, level = (name, label) => {
+		const other = name === 'low' ? 'high' : 'low';
+		levels[name] = stepper({ label, wide: true, by: 10, max: () => 90, empty: name === 'low' ? 0 : 90, ...one(name), settle: () => {
+			if (filters.low === null || filters.high === null || filters.low <= filters.high) return;
+			filters[other] = filters[name]; levels[other].show(); refresh();
+		} });
+		return levels[name].node;
+	};
+	const clear = make('button', { type: 'button', textContent: 'Clear filters' });
+	clear.addEventListener('click', () => { clearFilters(); drawFilters(); drawReady(); refresh(); });
+	$('filters').replaceChildren(make('label', {}, make('span', { className: 'label', textContent: 'Search' }), text),
+		dropdown({ label: 'Character', multi: true, search: true, options: peopleList, groups: bandList, ...one('people') }).node,
+		dropdown({ label: 'Rarity', multi: true, options: () => [...new Set(cards.map((card) => card.rarity))].sort((a, b) => a - b).map((rarity) => [rarity, RARITY[rarity] ?? `Rarity ${rarity}`]), ...one('rarity') }).node,
+		level('low', 'Level from'), level('high', 'Level to'),
+		dropdown({ label: tab === '0' ? 'Awakening' : tab === '1' ? 'Limit break' : 'Awakening or limit break', multi: true, options: () => [1, 2, 3, 4, 5].map((rank) => [rank, String(rank)]), ...one('rank') }).node,
+		dropdown({ label: 'Show', options: () => [['', 'All cards'], ['changed', 'Changed by me'], ['skip', 'Left out']], ...one('show') }).node,
+		dropdown({ label: 'Order', options: () => [['', 'As in the game'], ['name', 'Name'], ['high', 'Highest level'], ['low', 'Lowest level']], ...one('order') }).node,
+		clear);
+}
+
+/** Shortcuts to the cards the game marks as ready to upgrade. */
+function drawReady() {
+	const counts = UPGRADES.map(([name], upgrade) => [upgrade, name, items.filter((item) => inTab(item) && item.upgrades.includes(upgrade)).length]).filter(([, , count]) => count);
+	$('ready').hidden = !counts.length;
+	$('ready').replaceChildren(make('span', { className: 'hint', textContent: 'Ready in the game:' }), ...counts.map(([upgrade, name, count]) => {
+		const button = make('button', { type: 'button', className: 'up' + (upgrade < 2 ? ' first' : ''), ariaPressed: String(filters.upgrade.has(upgrade)), title: `Show only these cards` }, `${name} ${count}`);
+		button.addEventListener('click', () => { const next = new Set(filters.upgrade); next.has(upgrade) ? next.delete(upgrade) : next.add(upgrade); filters.upgrade = next; refresh(); drawReady(); [...$('ready').querySelectorAll('button')].find((other) => other.textContent.startsWith(name))?.focus({ preventScroll: true }); });
+		return button;
+	}));
+}
+
+function drawTabs() {
+	const count = (test) => items.filter(test).length, members = count((item) => item.kind === MEMBER), snapshots = items.length - members, check = count(needsCheck);
+	const tabs = [['all', 'All cards', items.length, members > 0 && snapshots > 0], ['0', 'Members', members, members > 0], ['1', 'Snapshots', snapshots, snapshots > 0], ['ranks', 'Ranks, bonds and items', null, true], ['check', 'To check', check, check > 0]].filter(([, , , show]) => show);
+	if (!tabs.some(([name]) => name === tab)) { tab = tabs[0][0]; queueMicrotask(() => open(tab)); }
+	$('tabs').replaceChildren(...tabs.map(([name, text, number]) => {
+		const button = make('button', { type: 'button', role: 'tab', value: name, className: name === 'check' ? 'flag' : '', ariaSelected: String(name === tab), tabIndex: name === tab ? 0 : -1 }, text, ...(number === null ? [] : [make('span', { className: 'badge', textContent: number })]));
+		button.addEventListener('click', () => open(name));
+		return button;
+	}));
+}
+
+function open(next) {
+	tab = next; clearFilters(); drawTabs();
+	$('card-view').hidden = tab === 'ranks'; $('rank-view').hidden = tab !== 'ranks';
+	if (tab !== 'ranks') { drawFilters(); drawReady(); refresh(); }
+}
+
+function goTo(kind, index) {
+	open(String(kind));
+	target = items.find((item) => item.kind === kind && item.index === index);
+	page = Math.floor(shown.indexOf(target) / PER_PAGE); draw();
+	document.querySelector('.target')?.scrollIntoView({ block: 'center' });
+}
+
+/** The lists are drawn from the stored numbers, so sorting and filtering never lose an edit. */
+function drawRanks() {
+	const fits = (ids) => (!rankFilters.people.size || ids.some((id) => rankFilters.people.has(id))) && (!rankFilters.bands.size || ids.some((id) => rankFilters.bands.has(people.get(id)?.band)));
+	const list = (holder, store, entries) => {
+		const shownNow = entries.filter((entry) => fits(entry.ids)), value = (entry) => store.get(entry.id);
+		// Empty ones go last either way.
+		if (rankFilters.order) shownNow.sort((a, b) => (value(a) === null) - (value(b) === null) || (rankFilters.order === 'high' ? value(b) - value(a) : value(a) - value(b)) || a.place - b.place);
+		$(holder).replaceChildren(...(shownNow.length ? shownNow.map((entry) => {
+			const name = make('span', { textContent: entry.name }), row = make('div', { className: 'rank' }, name), mark = () => row.classList.toggle('empty', store.get(entry.id) === null);
+			row.append(stepper({ label: entry.name, hideLabel: true, max: () => entry.most ?? 50, get: () => store.get(entry.id), set: (next) => { store.set(entry.id, next); edited(); mark(); } }).node);
+			if (entry.ready) name.append(make('span', { className: 'badge', textContent: 'can be upgraded' }));
+			faces(row, name, entry.ids.map((id) => people.get(id)).filter(Boolean)); mark();
+			return row;
+		}) : [make('p', { textContent: 'None match these filters.' })]));
+	};
+	$('peek').hidden = true;
+	list('ranks', ranksById, [...people.values()].sort((a, b) => a.id - b.id).map((person, place) => ({ id: person.id, name: person.name, ids: [person.id], place })));
+	list('bonds', bondsById, pairs.map((bond, place) => ({ id: bond.id, name: `${people.get(bond.first).short} & ${people.get(bond.second).short}`, ids: [bond.first, bond.second], place })));
+	list('band-items', itemsById, data.bandItems.map((item, place) => ({ id: item.id, name: item.name, ids: [item.characterId], most: item.mostLevel, ready: data.bonuses.readyBandItems.includes(item.id), place })));
+}
+
+function drawRankFilters() {
+	const one = (name) => ({ get: () => rankFilters[name], set: (next) => { rankFilters[name] = next; drawRanks(); } });
+	const clear = make('button', { type: 'button', textContent: 'Clear filters' });
+	clear.addEventListener('click', () => { Object.assign(rankFilters, { order: '', people: new Set(), bands: new Set() }); drawRankFilters(); drawRanks(); });
+	$('rank-filters').replaceChildren(dropdown({ label: 'Order', options: () => [['', 'By character'], ['high', 'Highest first'], ['low', 'Lowest first']], ...one('order') }).node,
+		dropdown({ label: 'Character', multi: true, search: true, options: peopleList, ...one('people') }).node,
+		dropdown({ label: 'Band', multi: true, options: () => data.bands.slice().sort((a, b) => a.id - b.id).map((band) => [band.id, band.name]), ...one('bands') }).node, clear);
+}
+
+const filled = (store) => Object.fromEntries([...store].filter(([, value]) => value !== null));
+function say(good, ...content) { $('message').className = good ? 'good' : 'bad'; $('message').replaceChildren(...content); }
+
+async function load() {
+	data = await (await fetch(at('/data'))).json();
+	for (const card of data.cards) byId[card.kind].set(card.id, card);
+	items = data.readings.map((reading) => ({ ...reading, checked: false, start: Object.fromEntries(VALUES.map((name) => [name, reading[name]])) })).sort((a, b) => a.kind - b.kind || a.index - b.index);
+	$('player').value = data.bonuses.playerId ?? '';
+	$('player-label').textContent = data.bonuses.playerId ? 'Player ID (read from your phone)' : 'Player ID (11 digits)';
+	tgwLevel = data.bonuses.tgwRank ?? null;
+	$('tgw').append(stepper({ label: 'T.G.W card level', wide: true, max: () => 21, get: () => tgwLevel, set: (next) => { tgwLevel = next; edited(); } }).node);
+	pairs = data.bonds.slice().sort((a, b) => a.id - b.id);
+	const inBonds = new Set(pairs.flatMap((bond) => [bond.first, bond.second])), hasBonds = Object.keys(data.bonuses.bondRanks).length > 0;
+	// Ave Mujica's members have a stage name and a real name, such as "Amoris / Nyamu Yūtenji".
+	for (const person of data.characters) if (inBonds.has(person.id)) people.set(person.id, { ...person, short: person.name.split(' / ').pop() });
+	for (const id of people.keys()) ranksById.set(id, data.bonuses.characterRanks[id] ?? null);
+	if (hasBonds) for (const bond of pairs) bondsById.set(bond.id, data.bonuses.bondRanks[bond.id] ?? null);
+	$('bond-panel').hidden = !hasBonds;
+	const hasItems = Object.keys(data.bonuses.bandItems).length > 0;
+	if (hasItems) for (const item of data.bandItems) itemsById.set(item.id, data.bonuses.bandItems[item.id] ?? null);
+	$('item-panel').hidden = !hasItems;
+	drawRankFilters(); drawRanks();
+	open(items.some((item) => item.kind === MEMBER) && items.some((item) => item.kind !== MEMBER) ? 'all' : items.length ? String(items[0].kind) : 'ranks');
+}
+
+$('tabs').addEventListener('keydown', (event) => {
+	const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key], tabs = [...$('tabs').children], here = tabs.indexOf(document.activeElement);
+	if (!by || here < 0) return;
+	event.preventDefault(); event.stopPropagation();
+	const next = tabs[(here + by + tabs.length) % tabs.length].value; open(next);
+	[...$('tabs').children].find((button) => button.value === next)?.focus();
+});
+document.addEventListener('keydown', (event) => {
+	const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+	if (!by || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || tab === 'ranks' || $('big').open || $('menu').matches(':popover-open') || document.activeElement?.matches('input')) return;
+	event.preventDefault(); turn(by);
+});
+for (const name of ['scroll', 'resize']) addEventListener(name, () => { if ($('menu').matches(':popover-open')) placeMenu(); }, { passive: true });
+addEventListener('beforeunload', (event) => { if (!saved) event.preventDefault(); });
+$('big').addEventListener('click', () => $('big').close());
+$('player').addEventListener('input', () => { $('player').value = $('player').value.replace(/\D/g, ''); edited(); });
+
+$('old-button').addEventListener('click', () => $('old').click());
+$('old').addEventListener('change', async () => {
+	const file = $('old').files[0];
+	if (!file) return;
+	$('old-name').textContent = file.name;
+	const out = $('compare'); out.replaceChildren();
+	const reply = await (await fetch(at('/compare'), { method: 'POST', body: await file.text() })).json();
+	if (!reply.ok) { out.append(make('p', { className: 'note', textContent: 'That file could not be read as an account JSON.' })); return; }
+	for (const part of reply.parts.filter((entry) => entry.compared)) {
+		const name = part.kind === MEMBER ? 'Members' : 'Snapshots';
+		out.append(make('p', { textContent: `${name} missed by this run: ${part.missed.join(', ') || 'none'}` }), make('p', { textContent: `${name} new since that file: ${part.added.join(', ') || 'none'}` }));
+	}
+});
+
+$('save').addEventListener('click', async () => {
+	$('save').disabled = true;
+	try {
+		const cards = items.map((item) => ({ kind: item.kind, index: item.index, ...Object.fromEntries(VALUES.map((name) => [name, item[name]])) }));
+		const reply = await (await fetch(at('/save'), { method: 'POST', body: JSON.stringify({ playerId: $('player').value.trim(), tgwRank: tgwLevel, characterRanks: filled(ranksById), bondRanks: filled(bondsById), bandItems: filled(itemsById), cards }) })).json();
+		savedJson = reply.json ?? ''; $('copy').hidden = !reply.saved;
+		if (reply.saved) {
+			saved = true;
+			say(true, `Saved: ${reply.path}. Now press Copy JSON, then in Haneoka's Team Builder choose Import, then "Paste JSON, a code or a card list".${cards.some((card) => !card.skip) ? '' : ' Haneoka needs at least one card in the file, so this one may be refused there.'}`);
+		} else {
+			say(false, make('ul', {}, ...reply.problems.map((text) => {
+				const place = /^(Member|Snapshot) (\d+)/.exec(text);
+				if (!place) return make('li', { textContent: text });
+				const link = make('button', { type: 'button', className: 'link', textContent: 'Show' });
+				link.addEventListener('click', () => goTo(KINDS.indexOf(place[1]), Number(place[2]) - 1));
+				return make('li', {}, text, ' ', link);
+			})));
+		}
+	} catch { say(false, 'Could not save. Check that Card Sync is still running.'); }
+	$('save').disabled = false;
+});
+
+$('copy').addEventListener('click', async () => {
+	try { await navigator.clipboard.writeText(savedJson); say(true, 'Copied. In Haneoka\'s Team Builder, choose Import, then "Paste JSON, a code or a card list", paste, and press Read data.'); }
+	catch { say(false, 'The browser did not allow copying. Open the saved file and copy its text instead.'); }
+});
+
+load().catch(() => say(false, 'Could not load the cards. Check that Card Sync is still running.'));
+</script>
+</body>
+</html>
