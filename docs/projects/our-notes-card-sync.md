@@ -27,7 +27,7 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 
 ## How it works
 
-- **Finding screens:** the app can start the game and open each screen by itself. It recognises a screen by its title, Home by its fixed labels because the scene changes, and only taps places it knows. On an unknown screen, or a phone with another screen shape, it taps nothing and asks the user to open the screen.
+- **Finding screens:** the app can start the game and open each screen by itself. It recognises a screen by its title, Home by its fixed labels because the scene changes, and only taps places it knows. On an unknown screen, or a screen shape it was not tried on, it taps nothing and asks the user to open the screen.
 - **Player ID:** two separate readings must agree, because one wrong digit is another player.
 - **Paging:** the next arrow loops, so "all cards" stops when the first card returns. Before every tap it checks that the game is in front and the right screen is showing. A notification banner is waited out, not tapped through.
 - **Text:** Windows' built-in text recognition runs on the PC. The game's text must be in English.
@@ -94,6 +94,10 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 - Recognition can drop or cut off a digit in a count. Count the digits by their shapes first, and only accept a reading with that many.
 - A snapshot's `characterIds` lists everyone on it, including whole bands, so 25 characters are enough to filter by.
 - The rarity icons have no API field. Their addresses were read from the site and may change.
+- The game's layout follows one rule. Its scale is the smaller of height / 1080 and width / 1920. Each part is anchored to the left, middle or right, and to the top, middle or bottom, so height left over on a squarer screen goes between them. Only the title screen's start text and the player ID sit in between.
+- On the phone the game keeps 100 pixels free on the left for the camera, which also moves the middle. A tablet has no such gap.
+- Card lists and the Piece list fit fewer columns on a 16:10 screen, so the first card's place depends on the number of columns.
+- Recognition often reads the slash in `7/21` as a 1. Knowing the highest value, 21, makes `7121` readable.
 - On a bond page, the small arrows beside the names open that character's page. They do not change the pair.
 - Notification banners cover the title bar, so check the screen before every tap.
 - `screenrecord` stops at 180 seconds, and one screenshot takes about 1.3 seconds on the phone used.
@@ -112,7 +116,7 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 
 Built on 2027-01-01. No release has been published.
 
-Tried on one phone, an HONOR 200 (2664 x 1200), Global server, game text in English:
+Tried on an HONOR 200 phone (2664 x 1200), Global server, game text in English:
 
 - On 2027-01-02 "Everything" ran from a closed game to the correction page in 19 minutes without help: player ID, T.G.W card level, 25 character ranks, all 50 bonds, 77 members and 86 snapshots. One snapshot with a partly Japanese title was flagged for checking; no other card was.
 - Compared with the run of the evening before, no card was missing, and only the cards, ranks and bond raised that morning had changed. Against an older account export, nothing was lower.
@@ -121,12 +125,20 @@ Tried on one phone, an HONOR 200 (2664 x 1200), Global server, game text in Engl
 - Videos were saved at full resolution in parts of up to 146 seconds.
 - The correction page was used in a browser at desktop and phone widths.
 - JSONs from the evening before were pasted into Haneoka's Team Builder, which took all members, snapshots, the T.G.W card level and, once EXP was included, all 25 character ranks.
-- Closing the game's own reward box was done by a test script and by automated tests, not yet by the app itself. Login bonus screens have not been met; the app would stop and ask.
+- Login bonus screens have not been met; the app would stop and ask.
+
+Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
+
+- The app closed the news box, read the player ID, the T.G.W card level, 25 character ranks and 49 of 50 bonds. The missing one was a lone 6. Its screenshot reads correctly after a fix.
+- A waiting reward raised one character from rank 25 to 26. The app now closes all three messages that follow: the reward, Rank Up, and the items the new rank gave.
+- It read all 77 members, but did not notice it was back at the first one, because the artwork behind the title moves after a card is opened from the list. The title's text now decides. In the saved screenshots every value matches the phone's, apart from three GEKISO levels that need the live scroll.
+- Snapshots, the piece check and the fixed version as a whole have not been run on the tablet yet.
 
 Not tried yet:
 
 - importing the videos in Haneoka
 - any other phone or tablet, or the Japan server
+- a phone with another screen shape than 20:9
 
 ## Reference
 

@@ -16,7 +16,7 @@ internal sealed record WalkResult(WalkEnd End, int Cards);
 /// Goes from card to card with the game's next arrow. It taps nothing else, and only after checking that the
 /// game and the right detail screen are showing.
 /// </summary>
-internal sealed class CardWalker(IPhone phone, Func<ScreenImage, bool> isDetailScreen, Action<TimeSpan> wait)
+internal sealed class CardWalker(IPhone phone, Func<ScreenImage, bool> isDetailScreen, Action<TimeSpan> wait, Func<CardKind, ScreenImage, string>? titleOf = null)
 {
     public const int MostCards = 400;
     private const int CoveredChecks = 12;
@@ -30,8 +30,10 @@ internal sealed class CardWalker(IPhone phone, Func<ScreenImage, bool> isDetailS
         }
 
         var layout = new ScreenLayout(first.Width, first.Height);
+        // The artwork behind the title can move after a card opens, so equal values with another picture are settled by the title's text.
         bool Same(ScreenImage a, ScreenImage b) =>
-            ScreenImage.Difference(a, b, layout.Panel(kind)) < 1 && ScreenImage.Difference(a, b, layout.Title(kind)) < 5;
+            ScreenImage.Difference(a, b, layout.Panel(kind)) < 1 &&
+            (ScreenImage.Difference(a, b, layout.Title(kind)) < 5 || (titleOf is not null && ScreenReader.Similar(titleOf(kind, a), titleOf(kind, b))));
         onCard(0, first);
         var previous = first;
         var cards = 1;

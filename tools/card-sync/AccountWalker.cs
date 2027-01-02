@@ -10,6 +10,11 @@ internal interface IAccountScreens
     bool Shows(ScreenImage image, string header);
     /// <summary>True for the "Claim Rewards" box that the game opens by itself when a character has a waiting reward.</summary>
     bool IsRewardBox(ScreenImage image);
+    /// <summary>
+    /// The OK button of the two messages that can follow a claimed reward: "Rank Up", and the list of items that the new
+    /// rank gave. Null when neither is showing. The list must say that the items "have been claimed" already.
+    /// </summary>
+    (int X, int Y)? RankUpOk(ScreenImage image);
     string CharacterName(ScreenImage image);
     int? CharacterRank(ScreenImage image);
     /// <summary>Null when this is not a bond page.</summary>
@@ -23,6 +28,10 @@ internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens, IGa
 
     public bool Shows(ScreenImage image, string header) => reader.HasHeader(image, header);
     public bool IsRewardBox(ScreenImage image) => ScreenReader.Similar(reader.ReadPlain(image, At(image).RewardTitle), "Claim Rewards");
+    public (int X, int Y)? RankUpOk(ScreenImage image) =>
+        new byte[] { 205, 180, 150 }.Any(limit => ScreenReader.Similar(reader.ReadWhite(image, At(image).RankUpTitle, 2, limit), "RANK UP"))
+            ? At(image).BlueButton(image, At(image).RankUpButton)
+            : ScreenReader.Similar(reader.ReadPlain(image, At(image).ClaimedText, 2), "The following items have been claimed") ? At(image).NewsClose : null;
     public string CharacterName(ScreenImage image) => reader.ReadPlain(image, At(image).CharacterName);
     public int? CharacterRank(ScreenImage image) => reader.ReadRank(image, At(image).CharacterRank, At(image).CharacterNumber, MostRank);
     public string Header(ScreenImage image) => reader.ReadHeader(image);
@@ -48,7 +57,7 @@ internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens, IGa
 
     public string? PlayerId(ScreenImage image) => reader.ReadPlayerId(image);
 
-    public int? TgwRank(ScreenImage image) => reader.ReadRank(image, At(image).TgwRank, null, MostTgw);
+    public int? TgwRank(ScreenImage image) => reader.ReadRankOutOf(image, At(image).TgwRank, MostTgw);
 
     public BondPage? Bond(ScreenImage image)
     {
@@ -222,7 +231,8 @@ internal sealed class AccountWalker(IPhone phone, IAccountScreens screens, Catal
     private ScreenImage? WaitFor(string header) => Poll(image => screens.Shows(image, header) ? image : null);
 
     /// <summary>
-    /// Opening a character can make the game claim a waiting reward by itself. Only that box is closed, and only here.
+    /// Opening a character can make the game claim a waiting reward by itself, which can also raise the character's rank.
+    /// Only the messages about that are closed, and only here.
     /// </summary>
     private ScreenImage? WaitForDetails(ScreenLayout layout, Action<string> log) => Poll(image =>
     {
@@ -235,6 +245,11 @@ internal sealed class AccountWalker(IPhone phone, IAccountScreens screens, Catal
         {
             log("The game claimed a waiting character reward when the page opened. Closing its message.");
             Tap(layout.RewardClose);
+        }
+        else if (screens.RankUpOk(image) is { } ok)
+        {
+            log("That reward raised the character's rank. Closing the message about it.");
+            Tap(ok);
         }
 
         return null;

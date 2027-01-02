@@ -1,6 +1,6 @@
 # Our Notes Card Sync
 
-A Windows app that reads your BanG Dream! Our Notes cards from an Android phone's screen and writes a JSON file for [Haneoka](https://haneoka.org/en/team-builder/?tab=box&fromTask=build). It uses the bundled Google Android Debug Bridge (ADB). It does not read game files, and it never presses upgrade, claim or shop purchase buttons.
+A Windows app that reads your BanG Dream! Our Notes cards from an Android phone's or tablet's screen and writes a JSON file for [Haneoka](https://haneoka.org/en/team-builder/?tab=box&fromTask=build). It uses the bundled Google Android Debug Bridge (ADB). It does not read game files, and it never presses upgrade, claim or shop purchase buttons.
 
 ## Use
 
@@ -26,7 +26,8 @@ Files are saved in a `Captures` folder beside the app. They include screenshots 
 
 ## Limits
 
-- Screen positions were measured on one phone, an HONOR 200 (2664 x 1200). Other screen shapes are scaled from it and may miss; the app warns you, and leaves opening the screens to you.
+- It was tried on an HONOR 200 phone (2664 x 1200) and a Galaxy Tab S7 FE tablet (2560 x 1600). Screens with the same shape as one of them should work. For any other shape the positions are worked out from these and may miss; the app warns you, and leaves opening the screens to you.
+- On a Samsung device, **Auto Blocker** can grey out USB debugging. Turn it off while you use the app.
 - Videos are split into parts of about 140 seconds because Android stops a recording at 180. Haneoka takes one video at a time.
 - A file named `-incomplete` ended early and may be missing cards.
 

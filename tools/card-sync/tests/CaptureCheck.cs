@@ -79,6 +79,45 @@ public class CaptureCheck(ITestOutputHelper output)
         File.WriteAllLines(Path.Combine(root, "account-readings.tsv"), lines);
     }
 
+    /// <summary>Every kind of screen from another device, in a folder of its own.</summary>
+    [Fact]
+    public async Task ReadsLocalTabletScreens()
+    {
+        var root = Environment.GetEnvironmentVariable("CARD_SYNC_CAPTURES");
+        if (string.IsNullOrEmpty(root) || !Directory.Exists(Path.Combine(root, "tab"))) return;
+        using var http = new HttpClient();
+        var catalog = await CatalogClient.LoadAsync(http, "intl");
+        var icons = await CatalogClient.LoadPieceIconsAsync(http);
+        var reader = new ScreenReader(new WindowsText());
+        var screens = new AccountScreens(reader);
+        var lines = new List<string>();
+        foreach (var file in Directory.GetFiles(Path.Combine(root, "tab"), "*.png").Append(Path.Combine(root, "31-now.png")).Where(file => Environment.GetEnvironmentVariable("ONLY") is not { } only || file.Contains(only)).Order())
+        {
+            var image = WindowsText.Decode(File.ReadAllBytes(file));
+            if (image.Width < 2000) continue;
+            var at = new ScreenLayout(image.Width, image.Height);
+            var header = screens.Header(image);
+            var more = header switch
+            {
+                "Member Details" or "Snapshot Details" => Card(header == "Member Details" ? CardKind.Member : CardKind.Snapshot),
+                "Character Details" => $"{reader.ReadWhite(image, at.CharacterName)} {screens.CharacterRank(image)}",
+                "Items" => $"{reader.ReadPiece(image)}; {string.Join(", ", at.PieceRows(image).SelectMany(row => row).Select(cell => icons.OrderBy(pair => pair.Value.Difference(image, cell, at.Scale)).Select(pair => $"{pair.Key.Band}{pair.Key.RarityName} {pair.Value.Difference(image, cell, at.Scale):0}").First()))}",
+                "T.G.W CARD" => $"{screens.TgwRank(image)}",
+                _ => $"bond {screens.Bond(image)}"
+            };
+            lines.Add($"{Path.GetFileNameWithoutExtension(file)}\t[{header}]\thome {screens.IsHome(image)}\ttitle {screens.IsTitleScreen(image)}\tmenu {screens.IsMenu(image)}\tpieces {screens.IsPieceList(image)}\tnews {screens.IsNewsBox(image)}\treward {screens.IsRewardBox(image)}\trankup {screens.RankUpOk(image)}\tid {screens.PlayerId(image)?.Length}\t{more}");
+
+            string Card(CardKind kind)
+            {
+                var text = reader.ReadCard(kind, image, catalog);
+                var read = ReadingBuilder.Build(kind, 0, text, catalog);
+                return $"{catalog.Find(kind, read.CardId ?? -1)?.Title} level {read.Level} training {read.Training} rank {read.Rank} live {read.LiveSkill} gekiso {read.GekisoSkill} up {string.Join("+", read.Upgrades)} notes {string.Join(" / ", read.Notes)}";
+            }
+        }
+
+        File.WriteAllLines(Path.Combine(root, "tab-readings.tsv"), lines);
+    }
+
     [Fact]
     public async Task RecognisesLocalPieces()
     {

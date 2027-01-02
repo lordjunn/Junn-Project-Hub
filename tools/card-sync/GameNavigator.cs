@@ -12,6 +12,7 @@ internal interface IGameScreens
     bool IsMenu(ScreenImage image);
     bool IsPieceList(ScreenImage image);
     bool IsRewardBox(ScreenImage image);
+    (int X, int Y)? RankUpOk(ScreenImage image);
 }
 
 /// <summary>
@@ -166,6 +167,12 @@ internal sealed class GameNavigator(IPhone phone, IGameScreens screens, Action<T
         {
             log("The game claimed a waiting reward by itself. Closing its message.");
             return at.RewardClose;
+        }
+
+        if (screens.RankUpOk(image) is { } ok)
+        {
+            log("A claimed reward raised a character's rank. Closing the message about it.");
+            return ok;
         }
 
         if (screens.IsTitleScreen(image))

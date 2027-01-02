@@ -224,7 +224,7 @@ internal static class Program
             WalkResult result;
             try
             {
-                result = new CardWalker(phone, image => _reader.HasHeader(image, header), Thread.Sleep).Walk(kind, limit, StopPressed, (index, image) =>
+                result = new CardWalker(phone, image => _reader.HasHeader(image, header), Thread.Sleep, (which, image) => _reader.ReadTitle(which, image, catalog)).Walk(kind, limit, StopPressed, (index, image) =>
                 {
                     var reading = collector.Add(kind, index, image);
                     var title = reading.CardId is { } id ? catalog.Find(kind, id)?.Title : "not recognised";
@@ -398,7 +398,7 @@ internal static class Program
             var image = phone.Capture();
             if (!new ScreenLayout(image.Width, image.Height).IsMeasuredShape)
             {
-                Console.WriteLine($"NOTE: this screen ({image.Width} x {image.Height}) has a different shape from the phone Card Sync was set up on. Watch the first few cards.");
+                Console.WriteLine($"NOTE: this screen ({image.Width} x {image.Height}) has a different shape from the phone and tablet Card Sync was tried on. Watch the first few cards.");
             }
         }
     }

@@ -24,6 +24,7 @@ public class AccountAndRecorderTests
         public int PairsOpened, Forbidden;
         public bool SwapHeads;
         public int? RewardOnBand;
+        public bool RaisesRank;
         public string Screen => _screen;
         private static readonly ScreenImage Frame = new(2664, 1200, new byte[2664 * 1200 * 4]);
         private static readonly ScreenLayout At = new(2664, 1200);
@@ -38,7 +39,8 @@ public class AccountAndRecorderTests
             {
                 case AccountWalker.ListHeader when Array.IndexOf(At.BandTabs, (x, y)) is >= 0 and var tab: (_band, _at) = (tab, 0); break;
                 case AccountWalker.ListHeader when (x, y) == At.FirstPortrait: _screen = RewardOnBand == _band ? "reward" : AccountWalker.DetailsHeader; break;
-                case "reward" when (x, y) == At.RewardClose: (RewardOnBand, _screen) = (null, AccountWalker.DetailsHeader); break;
+                case "reward" when (x, y) == At.RewardClose: (RewardOnBand, _screen) = (null, RaisesRank ? "rankup" : AccountWalker.DetailsHeader); break;
+                case "rankup" when (x, y) == (11, 22): _screen = AccountWalker.DetailsHeader; break;
                 case AccountWalker.DetailsHeader when (x, y) == At.NextCharacter: _at = (_at + 1) % 5; break;
                 case AccountWalker.DetailsHeader when (x, y) == At.BondsButton: _screen = AccountWalker.BondsHeader; break;
                 case AccountWalker.DetailsHeader when (x, y) == At.Back: _screen = AccountWalker.ListHeader; break;
@@ -56,6 +58,7 @@ public class AccountAndRecorderTests
         }
         public bool Shows(ScreenImage image, string header) => _screen == header;
         public bool IsRewardBox(ScreenImage image) => _screen == "reward";
+        public (int X, int Y)? RankUpOk(ScreenImage image) => _screen == "rankup" ? (11, 22) : null;
         public string CharacterName(ScreenImage image) => Game.Characters.First(c => c.Id == Self).Name;
         public int? CharacterRank(ScreenImage image) => Self + 10;
         public BondPage? Bond(ScreenImage image) => _screen != "pair" ? null : new($"{Name(Self)} & {Name(_partner!.Value)}", RankOf(Math.Min(Self, _partner.Value), Math.Max(Self, _partner.Value)));
@@ -99,6 +102,17 @@ public class AccountAndRecorderTests
         Assert.True(new AccountWalker(game, game, Game, _ => { }).Run(false, bonuses, () => false, messages.Add).Finished);
         Assert.Equal((25, 0), (bonuses.CharacterRanks.Count, game.Forbidden));
         Assert.Single(messages, message => message.Contains("claimed a waiting character reward"));
+    }
+
+    [Fact]
+    public void ARankRaisedByThatRewardIsClosedToo()
+    {
+        var game = new FakeGame { RewardOnBand = 3, RaisesRank = true };
+        var messages = new List<string>();
+        var bonuses = new AccountBonuses();
+        Assert.True(new AccountWalker(game, game, Game, _ => { }).Run(false, bonuses, () => false, messages.Add).Finished);
+        Assert.Equal((25, 0), (bonuses.CharacterRanks.Count, game.Forbidden));
+        Assert.Single(messages, message => message.Contains("raised the character's rank"));
     }
 
     [Fact]

@@ -39,20 +39,22 @@ public class NavigatorTests
                 "Member List" when tap == _at.FirstCard(CardKind.Member) => "Member Details",
                 "Snapshot List" when tap == _at.FirstCard(CardKind.Snapshot) => "Snapshot Details",
                 "Member List" or "Snapshot List" or "Character" when tap == _at.Back => "Band",
-                "REWARD" when tap == _at.RewardClose => "Band",
-                not ("HOME" or "TITLE" or "News" or "REWARD" or "MYSTERY" or "MENU") when tap == _at.HomeButton => "HOME",
+                "REWARD" when tap == _at.RewardClose => "RANKUP",
+                "RANKUP" when tap == (11, 22) => "Character Details",
+                not ("HOME" or "TITLE" or "News" or "REWARD" or "RANKUP" or "MYSTERY" or "MENU") when tap == _at.HomeButton => "HOME",
                 _ => null
             };
             if (next is null) { Wrong++; return; }
             Screen = Interrupt?.Invoke(next) ?? next;
         }
-        public string Header(ScreenImage image) => Screen is "HOME" or "TITLE" or "REWARD" or "MYSTERY" or "MENU" ? "" : Screen == "PIECES" ? "Items" : Screen;
+        public string Header(ScreenImage image) => Screen is "HOME" or "TITLE" or "REWARD" or "RANKUP" or "MYSTERY" or "MENU" ? "" : Screen == "PIECES" ? "Items" : Screen;
         public bool IsHome(ScreenImage image) => Screen == "HOME";
         public bool IsTitleScreen(ScreenImage image) => Screen == "TITLE";
         public bool IsMenu(ScreenImage image) => Screen == "MENU";
         public bool IsPieceList(ScreenImage image) => Screen == "PIECES";
         public bool IsNewsBox(ScreenImage image) => Screen == "News";
         public bool IsRewardBox(ScreenImage image) => Screen == "REWARD";
+        public (int X, int Y)? RankUpOk(ScreenImage image) => Screen == "RANKUP" ? (11, 22) : null;
     }
 
     private static GameNavigator For(FakeGame game) => new(game, game, _ => { }, _ => { });
@@ -76,6 +78,15 @@ public class NavigatorTests
     public void FindsItsWayFromEveryKnownScreen(string start, int place, string name)
     {
         var game = new FakeGame(start);
+        Assert.True(For(game).GoTo((Place)place, () => false));
+        Assert.Equal((name, 0), (game.Screen, game.Wrong));
+    }
+
+    [Theory]
+    [MemberData(nameof(Ways))]
+    public void FindsItsWayOnATabletToo(string start, int place, string name)
+    {
+        var game = new FakeGame(start, 1920);
         Assert.True(For(game).GoTo((Place)place, () => false));
         Assert.Equal((name, 0), (game.Screen, game.Wrong));
     }
@@ -110,7 +121,7 @@ public class NavigatorTests
     [Fact]
     public void AnotherScreenShapeIsLeftToTheUser()
     {
-        var game = new FakeGame("HOME", 1920);
+        var game = new FakeGame("HOME", 1600);
         Assert.False(For(game).GoTo(Place.TgwCard, () => false));
         Assert.Equal(0, game.Taps);
     }

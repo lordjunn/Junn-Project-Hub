@@ -152,6 +152,45 @@ public class ReadingTests
         Assert.Equal([Upgrade.LimitBreak], at.ReadUpgrades(CardKind.Snapshot, Draw(2543)));
     }
 
+    [Theory]
+    [InlineData("RANK 7/21", 7)]
+    [InlineData("RANK 7121", 7)]
+    [InlineData("RANK 7 21", 7)]
+    [InlineData("RANK 17121", 17)]
+    [InlineData("RANK 21/21", 21)]
+    [InlineData("RANK 1/21", 1)]
+    [InlineData("RANK 11/21", 11)]
+    [InlineData("RANK 1121", null)]
+    [InlineData("RANK 721", null)]
+    [InlineData("RANK", null)]
+    public void ARankNextToItsHighestValueIsRead(string text, int? rank) => Assert.Equal(rank, TextParsing.RankOutOf(text, 21));
+
+    /// <summary>Places measured on a Galaxy Tab S7 FE, which shows the same game on a 16:10 screen.</summary>
+    [Fact]
+    public void PlacesFollowTheShapeOfATablet()
+    {
+        var at = new ScreenLayout(2560, 1600);
+        Assert.True(at.IsMeasuredShape);
+        void Near((int X, int Y) place, int x, int y) => Assert.True(Math.Abs(place.X - x) < 25 && Math.Abs(place.Y - y) < 25, $"{place} is not near {(x, y)}");
+        Near(at.Back, 118, 80);
+        Near(at.HomeButton, 330, 80);
+        Near(at.MenuButton, 2467, 80);
+        Near(at.HomeBand, 1832, 1420);
+        Near(at.BandSnapshot, 2178, 516);
+        Near(at.ShopTgw, 230, 1190);
+        Near(at.Next, 2468, 786);
+        Near(at.FirstCard(CardKind.Member), 443, 440);
+        Near(at.FirstCard(CardKind.Snapshot), 556, 365);
+        Near(at.BondsButton, 1488, 1258);
+        Near(at.BondHeads[0], 956, 776);
+        Near(at.BondOk, 1561, 1482);
+        Near(at.PieceTab, 292, 614);
+        Near(at.NewsClose, 1280, 1394);
+        Near(at.RewardClose, 1280, 1224);
+        Near(at.TitleStart, 1900, 1250);
+        Assert.True(at.PieceSwipeFrom.Y < 1306, "A swipe must start above the Use button.");
+    }
+
     [Fact]
     public void ABirthdayCardIsNotSuggestedForAwakening()
     {

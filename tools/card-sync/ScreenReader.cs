@@ -38,10 +38,32 @@ internal sealed class ScreenReader(ITextReader text)
             : new(title, level, Plain(image, layout, layout.Powers, 4), ReadSkills(image), layout.CountPetals(image), layout.ReadUpgrades(kind, image));
     }
 
+    public string ReadTitle(CardKind kind, ScreenImage image, Catalog catalog) => BestTitle(kind, image, new(image.Width, image.Height), catalog);
+
     public IReadOnlyList<TextLine> ReadSkills(ScreenImage image)
     {
         var layout = new ScreenLayout(image.Width, image.Height);
-        return Plain(image, layout, layout.Skills, 2.5);
+        // One size can misread a level that the others get right, so more are only tried when a level is missing.
+        IReadOnlyList<TextLine> best = [];
+        var most = -1;
+        foreach (var size in new[] { 2.5, 3, 2 })
+        {
+            var lines = Plain(image, layout, layout.Skills, size);
+            var (live, gekiso) = TextParsing.Skills(lines);
+            // After a scroll only GEKISO may be left in view, so it counts more.
+            var score = (gekiso is null ? 0 : 2) + (live is null ? 0 : 1);
+            if (score > most)
+            {
+                (best, most) = (lines, score);
+            }
+
+            if (most == 3)
+            {
+                break;
+            }
+        }
+
+        return best;
     }
 
     public string ReadWhite(ScreenImage image, Area area, double scale = 3, byte limit = 205) =>
@@ -86,6 +108,27 @@ internal sealed class ScreenReader(ITextReader text)
         yield return Join(White(image, layout, area, 4, 190));
     }
 
+    /// <summary>A rank shown with its highest value. Two readings must agree, because the slash between them is easily misread.</summary>
+    public int? ReadRankOutOf(ScreenImage image, Area area, int most)
+    {
+        var layout = new ScreenLayout(image.Width, image.Height);
+        double[] sizes = [3, 3.5, 4, 4.5];
+        byte[] limits = [205, 190, 180];
+        var found = new HashSet<int>();
+        foreach (var size in sizes)
+        {
+            foreach (var limit in limits)
+            {
+                if (TextParsing.RankOutOf(Join(White(image, layout, area, size, limit)), most) is { } rank && !found.Add(rank))
+                {
+                    return rank;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private static string FirstReadable(IEnumerable<string> reads, Func<string, bool> readable)
     {
         string? first = null;
@@ -115,7 +158,7 @@ internal sealed class ScreenReader(ITextReader text)
             return labelled;
         }
 
-        foreach (var (scale, limit) in new[] { (1.5, (byte)205), (1.0, (byte)205), (2.0, (byte)180), (1.5, (byte)230), (1.0, (byte)160) })
+        foreach (var (scale, limit) in new[] { (1.5, (byte)205), (1.0, (byte)205), (2.0, (byte)180), (1.5, (byte)230), (1.0, (byte)160), (2.5, (byte)205), (2.5, (byte)230), (3.0, (byte)160) })
         {
             var number = image.Prepare(numberOnly.Value, scale * layout.TextScale, WhiteText(limit), border: 6);
             if (TextParsing.RepeatedNumber(Join(text.Read(Framed(number.Repeat(3)))), most) is { } found)

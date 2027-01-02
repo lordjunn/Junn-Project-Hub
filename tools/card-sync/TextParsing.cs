@@ -77,6 +77,16 @@ internal static partial class TextParsing
         return int.TryParse(Digits(match.Groups[1].Value), out var rank) && rank >= 1 && rank <= most ? rank : null;
     }
 
+    /// <summary>
+    /// A rank shown with its highest value, such as "RANK 7/21", where the slash is often read as a 1 or a gap: "RANK 7121".
+    /// "1121" could be 1 or 11, so it is not accepted.
+    /// </summary>
+    public static int? RankOutOf(string text, int most)
+    {
+        var match = Regex.Match(text, $@"RANK\s*(\d{{1,2}})\s*([/1Il|]|(?<=\d)\s)\s*{most}\s*$", RegexOptions.IgnoreCase);
+        return match.Success && !text.Replace(" ", "").EndsWith($"K11{most}", StringComparison.OrdinalIgnoreCase) && int.Parse(match.Groups[1].Value) is var rank && rank >= 1 && rank <= most ? rank : null;
+    }
+
     /// <summary>A number that was shown three times in a row, such as "191919". All three must agree.</summary>
     public static int? RepeatedNumber(string text, int most)
     {
