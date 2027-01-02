@@ -4,12 +4,45 @@ This is the second project in [Junn Project Hub](../../README.md). It is a Windo
 
 Since Our Notes 1.3.1 the game save sits in app-private storage, so StarMoe Box needs root to export it (<https://bdon.moe/en/account/box/guide>). Card Sync stays screen-only and does not use that route.
 
+## Read this before you use it
+
+Card Sync is an unofficial fan project. It is not made, checked or approved by BanG Dream!, the game's publisher or Haneoka. You use it at your own risk, and that includes anything the game decides to do to your account. If that bothers you, do not use it. Typing your cards into Haneoka by hand still works.
+
+**There is an official warning.** On 12 December 2026 the game's Discord posted "Do Not Use Third-Party Tools to Access Local Game Files or Logs". Haneoka's [download page](https://haneoka.org/en/download/) now shows the same text. It is about tools that get at the game's files and logs through things like Wireless Debugging, ADB and Shizuku, because those can hold login details. Card Sync does not read them. It is still an unofficial third-party tool, it does use ADB, and it taps through the game for you, so the general advice not to use such tools covers it too. Nobody has checked what the game's terms say about automatic tapping.
+
+**What it does on your device**
+
+- checks which device is connected and which app is in front
+- starts the game if it is not open
+- takes screenshots, which go straight to your PC
+- taps and swipes between the game's own screens, and closes the game's news, reward and rank-up messages
+- records the screen, only if you ask for video. The video sits in the device's `Movies` folder as `junn-card-sync-….mp4` until it is copied to your PC, then it is deleted. If the cable comes out halfway, one may be left there.
+
+It installs nothing and changes no settings.
+
+**What it never does**
+
+- read the game's files, logs, databases or login details, or use root
+- press upgrade, claim, use, gacha or purchase buttons. It does walk through the Shop screen, because that is where the T.G.W card is.
+
+One thing happens without a button: if a character has a red `!`, the game claims that reward by itself when the page opens, and that can raise the character's rank and hand out that rank's rewards too. It would do the same if you opened the page yourself.
+
+**What stays on your PC**
+
+Everything it captures: screenshots, videos and the JSON, which has your player ID in it. They are in the `Captures` folder beside the app. Do not share that folder. The correction page also runs on your PC only. Your data goes to Haneoka only when you paste it there yourself.
+
+The only things it downloads are Haneoka's public card lists and pictures, and those requests carry no account data.
+
+**When you are done**, turn USB debugging off, and wireless debugging too if you used it.
+
+Do not just take my word for it. [The source code is right there](https://github.com/lordjunn/junn-project-hub/tree/main/tools/card-sync), so check it, and if something looks wrong, come and tell me.
+
 ## Non-negotiable data boundary
 
-The app is screen-only. It may check device status and the foreground app, take screenshots, record the visible display, start the game, and send scrolling and navigation gestures: the ways between the game's own screens, next card, next character, open bonds, open one bond, close it, back, selecting an item in the Piece list, and closing the game's news and reward messages. It must not:
+The app is screen-only. It may check device status and the foreground app, take screenshots, record the visible display, start the game, and send scrolling and navigation gestures: the ways between the game's own screens, next card, next character, open bonds, open one bond, close it, back, selecting an item in the Piece list, and closing the game's news, reward and rank-up messages. It must not:
 
 - press level-up, training, awakening, skill-upgrade, limit break, use, claim, story, gacha or purchase buttons, or spend anything
-- pull game-private files, read databases or use root
+- pull game-private files, read logs or databases, or use root
 - upload captures or account data to Junn Project Hub or anywhere else
 
 The only network requests are for Haneoka's public card lists and pictures: general pieces, character faces and rarity icons. They carry no account data. Faces and icons are fetched once, kept beside the app in `Pictures`, and not committed here. Text is shown when one is missing.
@@ -69,7 +102,7 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 | A character rank without `_exp` is ignored, although the docs say `_rank` is enough. | Write both. `/api/v1/progression` has the EXP for each rank in `characterRanks` and `friendshipRanks`. |
 | A save with no cards is refused with "No supported card entries found". | Include at least one card. |
 | **Replace member and Snapshot ownership** marks every card missing from the file as not owned. | Choose **Merge ownership** for a partial file. |
-| The Team Builder does not use bond ranks. | They belong to the account's game saves. Importing them there has not been tried. |
+| The Team Builder does not use bond ranks. | They belong to the account's game saves. [Haneoka's guide](https://docs.haneoka.org/guides/game-import/) says to sign in and use **Account > Game accounts > Game saves > Import game data > Paste Haneoka save JSON**, which takes `_characterFriendships` with `_exp` or `_rank`. This has not been tried. |
 | The card API returns 10 cards a page even with `limit=100`. | Follow `nextCursor` until it is empty. |
 | The snapshot total can be one higher than the list. | Unreleased cards are counted but not listed. |
 | Level tables are at `/api/v1/progression/views/member-card-levels` and `support-card-levels`. | Use them to turn levels into EXP. |

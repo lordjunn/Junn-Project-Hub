@@ -19,7 +19,7 @@
 		<p class="eyebrow">PROJECT 02 · BANG DREAM! OUR NOTES</p>
 		<h1>Card library sync</h1>
 		<p>
-			A Windows app that goes through your cards on your Android phone, reads their stats from the screen, and
+			A Windows app that goes through your cards on your Android phone or tablet, reads their stats from the screen, and
 			writes a file you can import into Haneoka. It never reads the game's private files.
 		</p>
 	</section>
@@ -37,6 +37,35 @@
 				Check releases
 			</a>
 		</div>
+	</section>
+
+	<section class="panel" aria-labelledby="risk-title">
+		<p class="eyebrow">READ THIS FIRST</p>
+		<h2 id="risk-title">Use it at your own risk</h2>
+		<p>
+			This is an unofficial fan project. Nobody official has checked or approved it, and you accept the risk,
+			including anything the game decides to do to your account.
+		</p>
+		<ul class="notes">
+			<li>
+				There is an <a href="https://haneoka.org/en/download/">official warning</a> against third-party tools
+				that read the game's files and logs, some of them through ADB. Card Sync does not read those. It still
+				uses ADB and taps through the game for you, so the general advice not to use such tools covers it too.
+				Nobody has checked what the game's terms say about automatic tapping.
+			</li>
+			<li>
+				If a character has a reward waiting, the game claims it by itself when the page opens, which can raise
+				the character's rank.
+			</li>
+			<li>
+				When you are done, turn USB debugging off, and wireless debugging too if you used it. Do not share the
+				Captures folder. It has your player ID in it.
+			</li>
+			<li>
+				Do not just take my word for it.
+				<a href="https://github.com/lordjunn/junn-project-hub/tree/main/tools/card-sync">The source code is right there</a>.
+			</li>
+		</ul>
 	</section>
 
 	<section class="panel" aria-labelledby="flow-title">
@@ -73,13 +102,14 @@
 		<p class="eyebrow">SCREEN-ONLY BY DESIGN</p>
 		<h2 id="privacy-title">No game-file access</h2>
 		<p>
-			The app uses ADB to check the device and the app in front, take screenshots, record the screen, and tap or
-			swipe between cards and characters. It does not press upgrade, claim or shop purchase buttons. It will not
-			pull game-private files, read databases, or require root. Everything it captures stays on your computer;
-			Junn Project Hub will not receive it.
+			The app uses ADB to check the device and the app in front, start the game, take screenshots, and tap or swipe
+			between the game's screens. If you ask for video it also records the screen, and deletes the temporary file
+			from the device after copying it. It installs nothing and changes no settings. It never presses upgrade,
+			claim, use, gacha or purchase buttons, reads game files, logs or databases, or uses root. Everything it
+			captures stays on your computer; Junn Project Hub will not receive it.
 		</p>
 		<p class="fine-print">
-			It only downloads Haneoka's public card list and piece pictures, and those requests carry no account data.
+			It only downloads Haneoka's public card lists and pictures, and those requests carry no account data.
 		</p>
 	</section>
 </main>
@@ -243,6 +273,19 @@
 		font-weight: 700;
 		line-height: 1.8rem;
 		text-align: center;
+	}
+
+	.notes {
+		display: grid;
+		gap: 0.7rem;
+		margin: 1rem 0 0;
+		padding-left: 1.2rem;
+		color: var(--muted);
+		line-height: 1.6;
+	}
+
+	.notes a {
+		color: var(--accent);
 	}
 
 	.steps strong,

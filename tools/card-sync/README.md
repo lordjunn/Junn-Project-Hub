@@ -2,6 +2,16 @@
 
 A Windows app that reads your BanG Dream! Our Notes cards from an Android phone's or tablet's screen and writes a JSON file for [Haneoka](https://haneoka.org/en/team-builder/?tab=box&fromTask=build). It uses the bundled Google Android Debug Bridge (ADB). It does not read game files, and it never presses upgrade, claim or shop purchase buttons.
 
+## Read this first
+
+- **Unofficial fan project, use it at your own risk.** That includes anything the game decides to do to your account. Nobody official has checked or approved it.
+- **There is an official warning** against third-party tools that read the game's files and logs, some of them through ADB. It is on Haneoka's [download page](https://haneoka.org/en/download/). Card Sync does not read those. It is still an unofficial tool that uses ADB and taps through the game for you, so the general advice not to use such tools covers it too. Nobody has checked what the game's terms say about automatic tapping.
+- **On your device** it checks which device is connected and which app is in front, starts the game, takes screenshots, taps and swipes. If you ask for video it also records the screen, and deletes the temporary file from the `Movies` folder after copying it. It installs nothing and changes no settings.
+- **It never** reads game files, logs or login details, uses root, or presses upgrade, claim, use, gacha or purchase buttons.
+- **On your PC** stays everything it captures. It only downloads Haneoka's public card lists and pictures, without any account data. Your data goes to Haneoka only when you paste it there yourself.
+- **When you are done**, turn USB debugging off, and wireless debugging too if you used it. Do not share the `Captures` folder. It has your player ID in it.
+- **Do not just take my word for it.** [The source code is right there](https://github.com/lordjunn/junn-project-hub/tree/main/tools/card-sync), and the [full note](https://github.com/lordjunn/junn-project-hub/blob/main/docs/projects/our-notes-card-sync.md#read-this-before-you-use-it) has the details.
+
 ## Use
 
 1. On the phone, turn on USB debugging and approve the PC. Some phones switch it off when replugged, so check it again if the phone is not found. Windows may also need the phone maker's USB driver.
@@ -20,7 +30,7 @@ After members and snapshots, the app lists the cards the game marks as ready to 
 
 Leave the phone alone while it works. Everything together takes about 20 minutes. Press `Q` in the app to stop. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
 
-If a character has a reward waiting (a red `!`), the game claims it by itself when the page opens. The app closes that message and tells you.
+If a character has a reward waiting (a red `!`), the game claims it by itself when the page opens, which can also raise the character's rank. The app closes those messages and tells you.
 
 Files are saved in a `Captures` folder beside the app. They include screenshots of your account, so keep the app out of OneDrive or other synced folders, and delete the files when you no longer need them.
 
