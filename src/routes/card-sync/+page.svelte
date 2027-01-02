@@ -45,14 +45,14 @@
 		<ol class="steps">
 			<li>
 				<strong>Connect your Android phone</strong>
-				<span>Turn on USB debugging, approve your PC, and open the game with its text in English.</span>
+				<span>Turn on USB debugging, approve your PC, and set the game's text to English. The app opens the game and its screens for you.</span>
 			</li>
 			<li>
 				<strong>Let it go through your cards</strong>
 				<span>
 					It reads level, training, awakening and skill levels for members, and level and limit break for
 					snapshots. It stops when it is back at the first card. T.G.W card level, character ranks and bond
-					ranks are separate steps.
+					ranks are separate steps, or it can do everything in one go. It also lists cards the game marks as ready to upgrade.
 				</span>
 			</li>
 			<li>
@@ -79,7 +79,7 @@
 			Junn Project Hub will not receive it.
 		</p>
 		<p class="fine-print">
-			The only thing it downloads is Haneoka's public card list, and that request carries no account data.
+			It only downloads Haneoka's public card list and piece pictures, and those requests carry no account data.
 		</p>
 	</section>
 </main>

@@ -6,13 +6,13 @@ Since Our Notes 1.3.1 the game save sits in app-private storage, so StarMoe Box 
 
 ## Non-negotiable data boundary
 
-The app is screen-only. It may check device status and the foreground app, take screenshots, record the visible display, and send scrolling and navigation gestures: next card, next character, open bonds, open one bond, close it, and back. It must not:
+The app is screen-only. It may check device status and the foreground app, take screenshots, record the visible display, start the game, and send scrolling and navigation gestures: the ways between the game's own screens, next card, next character, open bonds, open one bond, close it, back, selecting an item in the Piece list, and closing the game's news and reward messages. It must not:
 
-- press level-up, training, awakening, skill-upgrade, claim, story, gacha or shop buttons, or spend anything
+- press level-up, training, awakening, skill-upgrade, limit break, use, claim, story, gacha or purchase buttons, or spend anything
 - pull game-private files, read databases or use root
 - upload captures or account data to Junn Project Hub or anywhere else
 
-The only network requests are for Haneoka's public card lists. They carry no account data.
+The only network requests are for Haneoka's public card lists and the pictures of general pieces. They carry no account data.
 
 ## What it reads
 
@@ -20,25 +20,29 @@ The only network requests are for Haneoka's public card lists. They carry no acc
 |---|---|---|
 | Member: card, level, training, awakening, LIVE skill, GEKISO skill | Member Details, card by card | JSON or video |
 | Snapshot: card, level, limit break | Snapshot Details, card by card | JSON or video |
+| Player ID | Profile | JSON |
 | T.G.W card level | Shop > T.G.W card | JSON |
 | Character ranks | Character Details, character by character | JSON |
 | Bond ranks | Select Bond, each pair once (50 on the Global server) | JSON |
 
 ## How it works
 
+- **Finding screens:** the app can start the game and open each screen by itself. It recognises a screen by its title, Home by its fixed labels because the scene changes, and only taps places it knows. On an unknown screen, or a phone with another screen shape, it taps nothing and asks the user to open the screen.
+- **Player ID:** two separate readings must agree, because one wrong digit is another player.
 - **Paging:** the next arrow loops, so "all cards" stops when the first card returns. Before every tap it checks that the game is in front and the right screen is showing. A notification banner is waited out, not tapped through.
 - **Text:** Windows' built-in text recognition runs on the PC. The game's text must be in English.
 - **Card:** matched on title plus name. Members are also matched on the proportions of their three power values, which do not change as a card grows. If the two disagree, the card is flagged.
 - **Training and limit break:** taken from the level cap, because Haneoka's tables give each stage one cap.
 - **Awakening:** counted from the lit petals of the star.
 - **Skills:** each level is tied to its own heading. When a long leader skill hides GEKISO, the skill box is scrolled once.
+- **Upgrade suggestions:** a red `!` on a card's buttons shows that it can be awakened, limit broken or levelled up. An Awaken badge can also come from general or band pieces. The app can read those counts at the top of Items > Piece and compare them with what the next stage needs: 60, 120, 180 or 240. If they do not cover it, the card's own pieces are behind the badge and the card is suggested. If they do, it is only flagged, because its own pieces may or may not be enough. This check is optional and takes about 25 seconds. The app only tells the user. Training and skills are left out, because nearly every card has those badges.
 - **EXP:** Haneoka keeps the higher EXP when merging, so the JSON holds the EXP that the level starts at, not the level itself.
 - **Characters:** the next arrow loops within one band, so the app goes through the five band tabs. Opening a character can make the game claim a waiting reward by itself; the app closes only that box and says so.
 - **Single digits:** Windows' text recognition skips a digit that stands alone, so such a number is shown to it three times in a row, and a lone 1 is recognised by its narrow shape.
 - **List end:** card badges glow while the list is still, so small changes are ignored when looking for the end.
 - **Files:** captures are saved beside the app, not in Documents, because OneDrive often uploads that folder.
 - **Bonds:** heads are visited in character order and each pair is opened once. The page title decides which pair a rank belongs to.
-- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted, and the finished JSON can be copied for pasting. Unread values stay empty and are left out of the file.
+- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
 - **Recording parts:** Android stops a recording at 180 seconds. Long captures are split at about 140 seconds, and a part that ended early is named `-incomplete` and reported.
 
 ## JSON fields
@@ -51,7 +55,7 @@ The only network requests are for Haneoka's public card lists. They carry no acc
 | Bond rank | `_characterFriendships[]`: `_masterCharacterFriendshipId`, `_exp`, `_rank` |
 | T.G.W card level | `playerModifiers.vipRank` |
 
-The format needs the 11-digit player ID. The user types it on the correction page, and it is written only to the local file.
+The format needs the 11-digit player ID. It is read from the profile screen or typed on the correction page, and it is written only to the local file.
 
 ## Lessons for builders
 
@@ -81,9 +85,13 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 ### The phone and the game
 
 - The game's package is `com.bilibili.sirius` and it runs in landscape. Nothing in the name says BanG Dream.
+- A listener in .NET that was refused a port cannot be started again, so each try needs a new one.
 - Some phones switch USB debugging off when the cable is replugged. Windows then sees only file transfer.
 - The next arrow on cards loops through all of them. On characters it loops within one band.
 - Opening a character with a red `!` makes the game claim that reward by itself.
+- The Piece list stays scrolled where it was left, and a long swipe can skip a row. General and band pieces always come first.
+- Every member card has its own piece, item `10000000 + card ID`. Snapshots only take copies of themselves.
+- Recognition can drop or cut off a digit in a count. Count the digits by their shapes first, and only accept a reading with that many.
 - On a bond page, the small arrows beside the names open that character's page. They do not change the pair.
 - Notification banners cover the title bar, so check the screen before every tap.
 - `screenrecord` stops at 180 seconds, and one screenshot takes about 1.3 seconds on the phone used.
@@ -104,13 +112,14 @@ Built on 2027-01-01. No release has been published.
 
 Tried on one phone, an HONOR 200 (2664 x 1200), Global server, game text in English:
 
-- The app went through 77 member cards and 86 snapshots twice and stopped at the first card each time. One snapshot with a partly Japanese title was flagged for checking; no other card was.
-- The saved JSON was compared with an older account export: no card was missing, and no level, skill, character rank or bond rank was lower.
+- On 2027-01-02 "Everything" ran from a closed game to the correction page in 19 minutes without help: player ID, T.G.W card level, 25 character ranks, all 50 bonds, 77 members and 86 snapshots. One snapshot with a partly Japanese title was flagged for checking; no other card was.
+- Compared with the run of the evening before, no card was missing, and only the cards, ranks and bond raised that morning had changed. Against an older account export, nothing was lower.
 - The skill-box scroll read the GEKISO level of the three members with long leader skills.
+- The check for general pieces flagged two birthday cards whose marks the player's 75 general birthday pieces explain.
 - Videos were saved at full resolution in parts of up to 146 seconds.
-- T.G.W card level, all 25 character ranks and 48 of 50 bonds were read in one run. The two missed bonds had misread names. That is fixed, and the fix reads the same pages correctly from screenshots, but the bond run has not been repeated since.
-- Closing the game's own reward box was done by a test script and by automated tests, not yet by the app itself.
-- The JSON was pasted into Haneoka's Team Builder, which took all 77 members and 86 snapshots. That file had character ranks without EXP, which Haneoka ignores. A second file with EXP brought in all 25 ranks and the T.G.W card level correctly, and the app now writes EXP as well.
+- The correction page was used in a browser at desktop and phone widths.
+- JSONs from the evening before were pasted into Haneoka's Team Builder, which took all members, snapshots, the T.G.W card level and, once EXP was included, all 25 character ranks.
+- Closing the game's own reward box was done by a test script and by automated tests, not yet by the app itself. Login bonus screens have not been met; the app would stop and ask.
 
 Not tried yet:
 
