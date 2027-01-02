@@ -23,7 +23,7 @@ A Windows app that reads your BanG Dream! Our Notes cards from an Android phone'
    - **T.G.W card level**
    - **Band items**, such as Tomori's Mic
    - **Character ranks**, with or without **bonds**
-   - **Member cards** and **Snapshots**: all cards or only the first few, with optional video for Haneoka's own importer
+   - **Member cards** and **Snapshots**: all cards or only the first few. You can also record video, but see the limits below
 6. When it is done, press **Check and save**. Fix anything under **To check**, save, and press **Copy JSON**. The left and right arrow keys change pages. Click a number box to change it with the mouse wheel, or hold its `+` or `-`.
 7. In Haneoka's Team Builder, choose **Import**, then **Paste JSON, a code or a card list**. Its **Import JSON** file button did nothing when this was written. If you only read some of your cards, choose **Merge ownership**.
 
@@ -49,6 +49,7 @@ Files are saved in a `Captures` folder beside the app. They include screenshots 
 - It was tried on an HONOR 200 phone (2664 x 1200) and a Galaxy Tab S7 FE tablet (2560 x 1600). Screens with the same shape as one of them should work. For any other shape the positions are worked out from these and may miss; the app warns you, and leaves opening the screens to you.
 - On a Samsung device, **Auto Blocker** can grey out USB debugging. Turn it off while you use the app.
 - Videos are split into parts of about 140 seconds because Android stops a recording at 180. Haneoka takes one video at a time.
+- **Use the JSON, not the videos.** When tried with short clips, Haneoka's importer read cards, levels and awakening from the member list video. It refused the details video, and no training or skill levels were seen. Snapshot videos have not been tried. The [guide](https://github.com/lordjunn/junn-project-hub/blob/main/docs/projects/our-notes-card-sync.md#videos-in-haneoka) has the details.
 - A file named `-incomplete` ended early and may be missing cards.
 
 ## Build and test

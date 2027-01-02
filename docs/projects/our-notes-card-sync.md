@@ -1,6 +1,6 @@
 # BanG Dream! Our Notes Card Sync
 
-This is the second project in [Junn Project Hub](../../README.md). It is a Windows app that reads your member cards, snapshots and account bonuses from an Android phone's screen over USB debugging, lets you correct them, and writes a JSON file for Haneoka. It can also record videos for Haneoka's own importer.
+This is the second project in [Junn Project Hub](../../README.md). It is a Windows app that reads your member cards, snapshots and account bonuses from an Android phone's screen over USB debugging, lets you correct them, and writes a JSON file for Haneoka. It can also record videos for Haneoka's own importer, but that importer takes only [part of the data](#videos-in-haneoka). Use the JSON.
 
 Since Our Notes 1.3.1 the game save sits in app-private storage, so StarMoe Box needs root to export it (<https://bdon.moe/en/account/box/guide>). Card Sync stays screen-only and does not use that route.
 
@@ -51,8 +51,8 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 
 | Data | How | Goes to Haneoka through |
 |---|---|---|
-| Member: card, level, training, awakening, LIVE skill, GEKISO skill | Member Details, card by card | JSON or video |
-| Snapshot: card, level, limit break | Snapshot Details, card by card | JSON or video |
+| Member: card, level, training, awakening, LIVE skill, GEKISO skill | Member Details, card by card | JSON. A list video gave only the card, level and awakening |
+| Snapshot: card, level, limit break | Snapshot Details, card by card | JSON. Snapshot videos have not been tried |
 | Player ID | Profile | JSON |
 | T.G.W card level | Shop > T.G.W card | JSON |
 | Band items, such as Tomori's Mic | Band > Band Enhance, one page per band | JSON |
@@ -83,6 +83,22 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 - **Progress:** characters, bonds and band items have a known total. Cards do not, because the run ends when the first card returns, so the page shows a count without a percentage.
 - **Corrections:** the correction page shows each screenshot with its values, 12 cards at a time. Saved corrections are kept in the app, so they are still there after reading another part. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in, and a band button above the names ticks the whole band. Ranks, bonds and band items can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
 - **Recording parts:** Android stops a recording at 180 seconds. Long captures are split at about 140 seconds, and a part that ended early is named `-incomplete` and reported.
+
+## Videos in Haneoka
+
+Use the JSON. A video of the member list is a partial alternative: it carries no T.G.W card level, ranks, bonds or band items, and training and skill levels were not seen in its preview.
+
+Haneoka's importer is in the Team Builder under **Import > Screenshots or screen recording**. It was tried on 2027-01-02 with member recordings from this app, up to the preview only, so nothing was imported. The clips were 11 to 15 seconds long, and were cut and re-encoded first.
+
+| Video | Result |
+|---|---|
+| Member list (`members-list-01.mp4`, first 11 seconds) | Worked. 40 cards recognised, none unrecognised. All 40 levels matched the ones saved in the account. Awakening was shown too |
+| Member details (`members-details-01.mp4`, first 15 seconds) | Refused: "No reliable card grid found" |
+| 3 seconds of the list and 11 seconds of details, joined | Worked, 16 cards. The preview showed level and awakening, but no training or skill levels were seen |
+
+Haneoka asks for one video that scrolls through the full list and then pauses on each card's details. This app saves the list and the details as separate files, so its details videos are refused as they are.
+
+Not tried: snapshots, whole or original files, and confirming the import.
 
 ## JSON fields
 
@@ -151,9 +167,9 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 
 | Approach | Trade-off |
 |---|---|
-| Record details, plus own JSON (chosen) | Two routes from one run; the JSON reader is the larger part |
-| Record details only | Least code, but no fallback, and no T.G.W card, character or bond ranks |
-| Own JSON only | Drops a route Haneoka already supports |
+| Own JSON, plus videos (chosen) | The JSON carries everything. The videos were meant as a second route, but only the list video works by itself, and for part of the data |
+| Videos only | Least code, but no T.G.W card, character or bond ranks, and Haneoka refused a details video when tried |
+| Own JSON only | Drops a route that Haneoka partly supports |
 | User pages by hand while recording | Smallest change, most work for the user |
 
 For the user interface:
@@ -197,10 +213,10 @@ On 2027-01-02 it was also used for short runs on the HONOR 200: the player ID, a
 Not tried yet:
 
 - a whole run started from the new page, and the new page with a tablet
-- importing the videos in Haneoka
+- confirming a video import in Haneoka, and its importer with snapshot videos or whole files. See [Videos in Haneoka](#videos-in-haneoka)
 - any other phone or tablet, or the Japan server
 - a phone with another screen shape than 20:9
 
 ## Reference
 
-Haneoka's Team Builder accepts screen recordings through its built-in card-data importer. Its documented save JSON format is `haneoka-game-save-v1` (<https://docs.haneoka.org/guides/game-import/>). Any account export kept beside the repository is a private structure reference only. It is git-ignored and must not be bundled in builds or test fixtures.
+Haneoka's Team Builder accepts some screen recordings through its built-in card-data importer. See [Videos in Haneoka](#videos-in-haneoka). Its documented save JSON format is `haneoka-game-save-v1` (<https://docs.haneoka.org/guides/game-import/>). Any account export kept beside the repository is a private structure reference only. It is git-ignored and must not be bundled in builds or test fixtures.

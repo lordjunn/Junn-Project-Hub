@@ -141,7 +141,7 @@ function choiceView() {
 	const side = make('div', { className: 'side' },
 		make('div', {}, make('h2', { textContent: 'Game server' }), server, locked ? make('p', { className: 'muted small', textContent: 'Close and start Card Sync again to read the other server.' }) : null),
 		tick('Open the game\'s screens for me', () => options.openScreens, (on) => { options.openScreens = on; $('pieces').disabled = !on; $('pieces').checked = on && options.pieces; }),
-		tick(make('span', {}, 'Also record video', make('br'), make('span', { className: 'muted small', textContent: 'For Haneoka\'s own importer' })), () => options.video, (on) => { options.video = on; }),
+		tick(make('span', {}, 'Also record video', make('br'), make('span', { className: 'muted small', textContent: 'Haneoka reads only part of it. The JSON has everything.' })), () => options.video, (on) => { options.video = on; }),
 		make('div', {}, make('h2', { textContent: 'Before you start' }), make('ul', { className: 'tips' }, ...['Set the game\'s text to English.', 'Turn on Do Not Disturb, so notifications do not cover the screen.', 'Leave the device alone until it is done.', 'The times are for about 80 cards of each kind.'].map((text) => make('li', { textContent: text })))));
 	return make('div', { className: 'cols' }, make('ul', { className: 'parts' }, ...rows), side);
 }
@@ -162,7 +162,7 @@ function runView() {
 	const side = make('div', { className: 'side' },
 		make('div', { id: 'shot-box', hidden: true }, make('h2', { textContent: 'Last picture taken' })),
 		make('div', { id: 'ready-box', hidden: true }, make('h2', { textContent: 'Ready to upgrade in the game' }), make('ul', { id: 'ready', className: 'ready' }), make('p', { className: 'muted small', textContent: 'Card Sync never upgrades anything for you.' })),
-		make('div', { id: 'video-box', hidden: true }, make('h2', { textContent: 'Videos' }), make('ul', { id: 'videos', className: 'ready' }), make('p', { className: 'muted small', textContent: 'In Haneoka\'s Team Builder, choose Import, then Screenshots or screen recording. It takes one video at a time.' })),
+		make('div', { id: 'video-box', hidden: true }, make('h2', { textContent: 'Videos' }), make('ul', { id: 'videos', className: 'ready' }), make('p', { className: 'muted small', textContent: 'The JSON from Check and save has everything, so use that. In Haneoka\'s Team Builder, Import > Screenshots or screen recording took a member list video for cards, levels and awakening, but refused a details video. Snapshot videos have not been tried.' })),
 		make('div', {}, make('h2', { textContent: 'What happened' }), make('ul', { id: 'log', className: 'log' })));
 	lineNodes = new Map();
 	return make('div', {}, call, make('div', { className: 'cols' }, make('ul', { id: 'parts', className: 'parts' }), side));

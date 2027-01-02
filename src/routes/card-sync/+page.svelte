@@ -92,7 +92,8 @@
 				<strong>Paste the result into Haneoka</strong>
 				<span>
 					Copy the JSON from that page. In the Team Builder, choose Import, then "Paste JSON, a code or a card
-					list". It can also save videos for Haneoka's own screen recording importer.
+					list". It can also save videos, but
+					Haneoka's own importer reads only part of them, so use the JSON.
 				</span>
 			</li>
 		</ol>
