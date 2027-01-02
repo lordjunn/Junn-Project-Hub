@@ -213,9 +213,10 @@ On 2027-01-02 it was also used for short runs on the HONOR 200: the player ID, a
 
 Then everything was read from the new page on the same phone, in 20 minutes 36 and without help: player ID, T.G.W card level, 25 band items, 25 character ranks, 50 bonds, 77 members and 87 snapshots. The saved JSON has exactly the same values as the run from the console version 20 minutes earlier.
 
+The Galaxy Tab S7 FE did the same from the new page in 25 minutes 17, starting from a closed game and without help. Its JSON has the same values as the phone's.
+
 Not tried yet:
 
-- the new page with a tablet
 - confirming a video import in Haneoka, and its importer with snapshot videos or whole files. See [Videos in Haneoka](#videos-in-haneoka)
 - any other phone or tablet, or the Japan server
 - a phone with another screen shape than 20:9
