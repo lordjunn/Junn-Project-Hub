@@ -38,6 +38,8 @@ internal sealed class RunBoard(Func<DateTimeOffset>? clock = null)
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.Now);
     private readonly Lock _lock = new();
     private readonly Dictionary<Part, PartView> _parts = Enum.GetValues<Part>().ToDictionary(part => part, part => new PartView(part));
+    /// <summary>The order of the list: what is read first is at the top.</summary>
+    private Part[] _order = Enum.GetValues<Part>();
     private readonly List<LogLine> _log = [];
     private readonly List<ReadyLine> _ready = [];
     private readonly List<string> _recordings = [];
@@ -128,6 +130,7 @@ internal sealed class RunBoard(Func<DateTimeOffset>? clock = null)
             _stop = _skip = false;
             (_startedAt, _endedAt, _current, _picture, _pictures) = (_clock(), null, null, null, 0);
             _log.Clear();
+            _order = [.. parts.Union(Enum.GetValues<Part>())];
             foreach (var part in Enum.GetValues<Part>())
             {
                 _parts[part] = _parts[part] with { State = parts.Contains(part) ? PartState.Waiting : PartState.Unchosen, Count = 0, Total = null, Detail = null };
@@ -280,5 +283,5 @@ internal sealed class RunBoard(Func<DateTimeOffset>? clock = null)
         waiting.TrySetResult();
     }
 
-    private BoardState Copy() => new(_version, _device, _running, _running && (_stop || _skip), _startedAt, _endedAt, _stop, _server, [.. _parts.Values], [.. _log], _question, [.. _ready], [.. _recordings], _pictures);
+    private BoardState Copy() => new(_version, _device, _running, _running && (_stop || _skip), _startedAt, _endedAt, _stop, _server, [.. _order.Select(part => _parts[part])], [.. _log], _question, [.. _ready], [.. _recordings], _pictures);
 }

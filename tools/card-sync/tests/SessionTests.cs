@@ -86,7 +86,7 @@ public sealed class SessionTests : IDisposable
         var state = await RunTests.Until(_board, state => state.Question?.Text.Contains("not in front") == true);
         _device.InFront = true;
         _board.GoOn(state.Question!.Id);
-        Assert.Equal(PartState.Done, (await Ended()).Parts[4].State);
+        Assert.Equal(PartState.Done, (await Ended()).Parts.Single(part => part.Id == Part.Members).State);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed class SessionTests : IDisposable
     {
         _device!.FailAfter = 3;
         await Members(50);
-        var members = (await Ended()).Parts[4];
+        var members = (await Ended()).Parts.Single(part => part.Id == Part.Members);
         Assert.Equal(PartState.Failed, members.State);
         Assert.True(members.Count is 1 or 2);
         Assert.Equal($"{members.Count} read", members.Result);
@@ -132,7 +132,7 @@ public sealed class SessionTests : IDisposable
         await Ended();
         var old = _session.Review()!;
         Save(old, 1, level: 60);
-        Assert.Equal(0, _board.State.Parts[4].ToCheck);
+        Assert.Equal(0, _board.State.Parts.Single(part => part.Id == Part.Members).ToCheck);
         var (level, done, player) = await Shown(_session.Review()!);
         Assert.Equal((60, true, "30000000001"), (level, done, player));
 
@@ -141,7 +141,7 @@ public sealed class SessionTests : IDisposable
         await Ended();
         Assert.Equal(1, _loads);
         Save(old, 1, level: 55);
-        Assert.Equal((null, false), ((await Shown(_session.Review()!)).Level, _board.State.Parts[4].ToCheck == 0));
+        Assert.Equal((null, false), ((await Shown(_session.Review()!)).Level, _board.State.Parts.Single(part => part.Id == Part.Members).ToCheck == 0));
     }
 
     private static void Save(ReviewServer page, int run, int level)

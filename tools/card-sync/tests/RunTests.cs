@@ -62,12 +62,15 @@ public class RunTests
     private PartState StateOf(Part part) => _board.State.Parts.Single(view => view.Id == part).State;
 
     [Fact]
-    public async Task ReadsTheChosenPartsInTheUsualOrder()
+    public async Task ReadsTheChosenPartsInTheOrderOfThePage()
     {
-        Assert.Null(_runner.Start(new([Part.Members, Part.PlayerId])));
+        Assert.Equal(Enum.GetValues<Part>(), _board.State.Parts.Select(part => part.Id));
+        Assert.Null(_runner.Start(new([Part.Members, Part.PlayerId, Part.Members])));
         var state = await Ended();
-        Assert.Equal([Part.PlayerId, Part.Members], _steps.Asked);
-        Assert.Equal([PartState.Done, PartState.Unchosen, PartState.Unchosen, PartState.Unchosen, PartState.Done, PartState.Unchosen], state.Parts.Select(part => part.State));
+        Assert.Equal([Part.Members, Part.PlayerId], _steps.Asked);
+        // The list shows what is read from top to bottom, and the parts that were not chosen below it.
+        Assert.Equal([Part.Members, Part.PlayerId, Part.TgwLevel, Part.BandItems, Part.Ranks, Part.Snapshots], state.Parts.Select(part => part.Id));
+        Assert.Equal([PartState.Done, PartState.Done, PartState.Unchosen, PartState.Unchosen, PartState.Unchosen, PartState.Unchosen], state.Parts.Select(part => part.State));
         Assert.False(state.StoppedByUser);
     }
 

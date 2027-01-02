@@ -18,7 +18,7 @@ A Windows app that reads your BanG Dream! Our Notes cards from an Android phone'
 2. Set the game's text to English and turn on Do Not Disturb.
 3. Extract the ZIP and run `JunnCardSync.exe`. Its page opens in your browser. It runs on your PC only.
 4. Connect the phone or tablet. The page finds it by itself, and says what to do if it does not.
-5. Tick what you want to read, then press **Read**. The page shows about how long it takes.
+5. Tick what you want to read, then press **Read**. The page shows about how long it takes. It reads from top to bottom. To change the order, drag the dots beside a part, or move to them with Tab and use the up and down arrow keys.
    - **Player ID**
    - **T.G.W card level**
    - **Band items**, such as Tomori's Mic

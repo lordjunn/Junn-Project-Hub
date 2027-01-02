@@ -21,7 +21,7 @@ internal interface IRunSteps
     ReviewServer? Review();
 }
 
-/// <summary>Runs the chosen parts one after another. A part that fails does not stop the ones after it.</summary>
+/// <summary>Runs the chosen parts one after another, in the order of the page. A part that fails does not stop the ones after it.</summary>
 internal sealed class Runner(RunBoard board, IRunSteps steps)
 {
     /// <summary>Starts a run in the background. Returns why it could not start, or null.</summary>
@@ -58,7 +58,7 @@ internal sealed class Runner(RunBoard board, IRunSteps steps)
         try
         {
             steps.Prepare(options);
-            foreach (var part in Enum.GetValues<Part>().Where(options.Parts.Contains))
+            foreach (var part in options.Parts.Distinct())
             {
                 if (board.StopAsked)
                 {

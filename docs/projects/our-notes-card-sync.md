@@ -78,6 +78,7 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 - **Files:** captures are saved beside the app, not in Documents, because OneDrive often uploads that folder.
 - **Bonds:** heads are visited in character order and each pair is opened once. The page title decides which pair a rank belongs to.
 - **The page:** the app is used on a page on `localhost`. One server shows that page and the correction page, and every request needs the one-time key in the address and the right host name. Starting, stopping and answering also have to be a POST, so a link cannot do it. The page asks for news with a request that waits until something changes, which also works in a background tab.
+- **Order:** the parts do not depend on each other, so the page sends them in the order of its list and the run follows that. The order goes back to the usual one when the app starts again.
 - **Stop and questions:** the run works on its own thread and reports to `RunBoard.cs`, which also holds Stop, Skip and questions. Stop ends the whole run, Skip only the part it names. An answer belongs to one question, so a late click cannot answer the next. While a question is open nothing is tapped.
 - **The small window:** closing it ends the app. When no page has asked for news for 4 seconds after a question or the end of a run, the app opens the page again.
 - **Progress:** characters, bonds and band items have a known total. Cards do not, because the run ends when the first card returns, so the page shows a count without a percentage.

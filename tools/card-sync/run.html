@@ -27,6 +27,12 @@
 
 	.cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 1.6rem; align-items: start; }
 	.parts { border: 1px solid var(--line); border-radius: 1rem; background: var(--raised); overflow: hidden; } .parts > li { display: grid; grid-template-columns: minmax(7rem, 1fr) auto; gap: .2rem 1rem; align-items: center; padding: .8rem 1rem; } .parts > li + li { border-top: 1px solid var(--line); } .parts strong { font-weight: 620; } .parts .now { background: var(--now); } .parts .later { color: var(--muted); } .parts .full { grid-column: 1 / -1; } .parts .right { text-align: right; } .right .link { margin-left: .6rem; }
+	.choice > li { grid-template-columns: auto minmax(7rem, 1fr) auto; } .choice .opts { grid-column: 2 / -1; }
+	.grip { display: flex; align-items: center; gap: .55rem; padding: .5rem .35rem; margin-left: -.35rem; border: 0; cursor: grab; touch-action: none; } .dots { display: grid; grid-template-columns: repeat(2, .22rem); gap: .2rem; } .dots i { width: .22rem; height: .22rem; border-radius: 50%; background: var(--edge); } .grip:is(:hover, :focus-visible) i { background: var(--accent); } .grip b { min-width: 1rem; color: var(--accent); font-weight: 650; text-align: center; font-variant-numeric: tabular-nums; }
+	/* While dragging, a copy follows the mouse. The row itself fades and shows where it will land. */
+	.dragging, .dragging * { cursor: grabbing !important; user-select: none; } .choice .landing { background: color-mix(in srgb, var(--accent) 10%, var(--raised)); outline: 2px dashed var(--accent); outline-offset: -4px; } .choice .landing > * { opacity: .15; } .choice .landed { animation: landed .9s; } @keyframes landed { from { background: var(--hover); } }
+	#ghost { position: fixed; z-index: 6; display: grid; grid-template-columns: auto minmax(7rem, 1fr) auto; gap: .2rem 1rem; align-items: center; margin: 0; padding: .8rem 1rem; border: 2px solid var(--accent); border-radius: .8rem; background: color-mix(in srgb, var(--accent) 20%, var(--raised)); box-shadow: 0 1rem 2.4rem #000c; opacity: .92; pointer-events: none; } #ghost .opts { grid-column: 2 / -1; }
+	.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 	.opts { display: flex; flex-wrap: wrap; gap: .4rem 1.3rem; align-items: center; padding-left: 1.9rem; font-size: .9rem; color: var(--muted); } .pair { display: inline-flex; align-items: center; gap: .6rem; }
 	.tick { display: inline-flex; gap: .7rem; align-items: center; cursor: pointer; } .tick input { appearance: none; flex: none; width: 1.2rem; height: 1.2rem; margin: 0; border: 2px solid var(--edge); border-radius: .3rem; background: var(--field); cursor: pointer; } .tick input:checked { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--raised); } .opts .tick { gap: .45rem; } .opts .tick input { width: 1.05rem; height: 1.05rem; }
 	.seg { display: inline-flex; border: 1px solid var(--edge); border-radius: .6rem; overflow: hidden; } .seg button { border: 0; border-radius: 0; padding: .3rem .8rem; font-size: .9rem; } .seg button[aria-pressed="true"] { background: var(--strong); font-weight: 650; opacity: 1; } .seg button:focus-visible { outline-offset: -3px; }
@@ -86,6 +92,8 @@ const ALL = Object.keys(PARTS), MOST_CARDS = 400, BOND_MINUTES = 7, MINUTES_PER_
 
 let state = null, view = '', choosing = false, problem = '', lost = false, lineNodes = new Map();
 const chosen = new Set(ALL);
+/** What is read first is at the top. Null until the app has said in which order its list is. */
+let order = null;
 const options = { server: 'intl', openScreens: true, bonds: true, pieces: true, video: false, limits: { members: { on: false, count: 10 }, snapshots: { on: false, count: 10 } } };
 
 const minutes = (id) => options.limits[id]?.on ? options.limits[id].count * MINUTES_PER_CARD : PARTS[id][2] + (id === 'ranks' && options.bonds ? BOND_MINUTES : 0);
@@ -118,17 +126,91 @@ function limitBox(id) {
 
 const times = () => { for (const node of document.querySelectorAll('[data-time]')) node.textContent = about(minutes(node.dataset.time)); drawFoot(); };
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** Slides something from where it was to where it is now. */
+const slide = (node, from, to) => from === to || calm.matches ? null : node.animate([{ transform: `translateY(${from - to}px)` }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+
+/** The number beside each ticked part: its place in the run. */
+function number() {
+	const ticked = order.filter((id) => chosen.has(id));
+	for (const node of document.querySelectorAll('.choice .grip')) {
+		const id = node.dataset.id, place = ticked.indexOf(id) + 1;
+		node.lastChild.textContent = place || '–';
+		node.ariaLabel = `Move ${PARTS[id][0]}, ${place ? `read as number ${place} of ${ticked.length}` : 'not chosen'}. Use the up and down arrow keys, or drag.`;
+	}
+}
+
+/**
+ * A handle that moves its row, by dragging or with the arrow keys. The rows around it are moved instead of the row
+ * itself, because the browser would otherwise let go of the mouse and the focus.
+ */
+function grip(id, row) {
+	const node = make('button', { type: 'button', className: 'grip' }, make('span', { className: 'dots' }, ...Array.from({ length: 6 }, () => make('i'))), make('b'));
+	node.dataset.id = row.dataset.part = id;
+	let ghost = null, held = 0, before = '';
+	const top = (line) => line.offsetTop, move = (up) => {
+		const other = up ? row.previousElementSibling : row.nextElementSibling;
+		if (!other) return false;
+		const was = top(other), mine = top(row);
+		up ? row.after(other) : row.before(other);
+		slide(other, was, top(other));
+		if (!ghost) slide(row, mine, top(row));
+		order = [...row.parentNode.children].map((line) => line.dataset.part);
+		number();
+		if (ghost) ghost.querySelector('.grip b').textContent = node.lastChild.textContent;
+		return true;
+	};
+	const landed = () => { row.classList.remove('landed'); void row.offsetWidth; row.classList.add('landed'); $('moved').textContent = `${PARTS[id][0]} is now number ${order.indexOf(id) + 1} of ${order.length} in the list.`; };
+	node.addEventListener('keydown', (event) => {
+		const up = { ArrowUp: true, ArrowDown: false }[event.key];
+		if (up === undefined) return;
+		event.preventDefault();
+		if (move(up)) landed();
+	});
+
+	node.addEventListener('pointerdown', (event) => {
+		if (event.button || ghost) return;
+		node.setPointerCapture(event.pointerId);
+		const box = row.getBoundingClientRect();
+		ghost = make('div', { id: 'ghost', ariaHidden: 'true', inert: true }, ...[...row.cloneNode(true).children]);
+		for (const inner of ghost.querySelectorAll('[id]')) inner.removeAttribute('id');
+		Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+		held = event.clientY - box.top; before = order.join();
+		document.body.append(ghost); document.documentElement.classList.add('dragging'); row.classList.add('landing');
+	});
+	node.addEventListener('pointermove', (event) => {
+		if (!ghost) return;
+		ghost.style.top = `${event.clientY - held}px`;
+		// Measured in the list, not on the screen, so rows that are still sliding do not confuse it.
+		const list = row.parentNode, at = event.clientY - list.getBoundingClientRect().top + list.offsetTop;
+		const middle = (line) => top(line) + line.offsetHeight / 2;
+		while (row.previousElementSibling && at < middle(row.previousElementSibling)) move(true);
+		while (row.nextElementSibling && at > middle(row.nextElementSibling)) move(false);
+	});
+	const drop = () => {
+		if (!ghost) return;
+		const copy = ghost; ghost = null;
+		document.documentElement.classList.remove('dragging'); row.classList.remove('landing');
+		const way = calm.matches ? null : copy.animate([{ top: copy.style.top }, { top: `${row.getBoundingClientRect().top}px`, opacity: .3 }], { duration: 160, easing: 'ease-out' });
+		way ? way.finished.finally(() => copy.remove()) : copy.remove();
+		if (order.join() !== before) landed();
+	};
+	for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) node.addEventListener(end, drop);
+	return node;
+}
+
 function choiceView() {
-	const rows = ALL.map((id) => {
+	const rows = order.map((id) => {
 		const [name, text] = PARTS[id], row = make('li'), extras = make('div', { className: 'opts full', hidden: !chosen.has(id) });
 		if (id === 'ranks') extras.append(tick('Include all bonds (7 more minutes)', () => options.bonds, (on) => { options.bonds = on; times(); }));
 		if (options.limits[id]) extras.append(limitBox(id));
 		const pieces = id === 'members' ? tick('Check Awaken marks against general pieces', () => options.pieces && options.openScreens, (on) => { options.pieces = on; }, { id: 'pieces', disabled: !options.openScreens }) : null;
 		if (pieces) extras.append(pieces);
 		const before = state.parts.find((part) => part.id === id).result;
-		row.append(tick(make('span', {}, make('strong', { textContent: name }), make('br'), make('span', { className: 'muted small', textContent: !before ? text : options.limits[id] ? `Reading again replaces the ${before} before` : `${text} · ${before} before` })), () => chosen.has(id), (on) => { on ? chosen.add(id) : chosen.delete(id); extras.hidden = !on; }),
+		row.append(tick(make('span', {}, make('strong', { textContent: name }), make('br'), make('span', { className: 'muted small', textContent: !before ? text : options.limits[id] ? `Reading again replaces the ${before} before` : `${text} · ${before} before` })), () => chosen.has(id), (on) => { on ? chosen.add(id) : chosen.delete(id); extras.hidden = !on; number(); }),
 			make('span', { className: 'muted small', textContent: about(minutes(id)) }), ...(extras.childElementCount ? [extras] : []));
 		row.children[1].dataset.time = id;
+		row.prepend(grip(id, row));
 		return row;
 	});
 	const locked = hasResults() && state.server;
@@ -142,8 +224,9 @@ function choiceView() {
 		make('div', {}, make('h2', { textContent: 'Game server' }), server, locked ? make('p', { className: 'muted small', textContent: 'Close and start Card Sync again to read the other server.' }) : null),
 		tick('Open the game\'s screens for me', () => options.openScreens, (on) => { options.openScreens = on; $('pieces').disabled = !on; $('pieces').checked = on && options.pieces; }),
 		tick(make('span', {}, 'Also record video', make('br'), make('span', { className: 'muted small', textContent: 'Haneoka reads only part of it. The JSON has everything.' })), () => options.video, (on) => { options.video = on; }),
-		make('div', {}, make('h2', { textContent: 'Before you start' }), make('ul', { className: 'tips' }, ...['Set the game\'s text to English.', 'Turn on Do Not Disturb, so notifications do not cover the screen.', 'Leave the device alone until it is done.', 'The times are for about 80 cards of each kind.'].map((text) => make('li', { textContent: text })))));
-	return make('div', { className: 'cols' }, make('ul', { className: 'parts' }, ...rows), side);
+		make('div', {}, make('h2', { textContent: 'Before you start' }), make('ul', { className: 'tips' }, ...['Set the game\'s text to English.', 'Turn on Do Not Disturb, so notifications do not cover the screen.', 'Leave the device alone until it is done.', 'It reads from top to bottom. Drag the dots beside a part to change the order.', 'The times are for about 80 cards of each kind.'].map((text) => make('li', { textContent: text })))));
+	queueMicrotask(number);
+	return make('div', { className: 'cols' }, make('div', {}, make('ul', { className: 'parts choice' }, ...rows), make('span', { id: 'moved', className: 'unseen', role: 'status' })), side);
 }
 
 function connectView() {
@@ -254,7 +337,7 @@ async function start(node) {
 	node.disabled = true;
 	const limit = (id) => options.limits[id].on ? options.limits[id].count : null;
 	try {
-		const reply = await (await send('/start', { parts: [...chosen], server: options.server, openScreens: options.openScreens, bonds: options.bonds, pieces: options.pieces, video: options.video, memberLimit: limit('members'), snapshotLimit: limit('snapshots') })).json();
+		const reply = await (await send('/start', { parts: order.filter((id) => chosen.has(id)), server: options.server, openScreens: options.openScreens, bonds: options.bonds, pieces: options.pieces, video: options.video, memberLimit: limit('members'), snapshotLimit: limit('snapshots') })).json();
 		problem = reply.problem ?? ''; if (!problem) choosing = false;
 	} catch { problem = 'Could not start. Check that Card Sync is still running.'; }
 	node.disabled = false; drawFoot();
@@ -316,7 +399,7 @@ async function follow() {
 		try {
 			const reply = await fetch(at('/state', { seen: state?.version ?? -1 }));
 			if (!reply.ok) throw new Error();
-			const before = state; state = await reply.json();
+			const before = state; state = await reply.json(); order ??= state.parts.map((part) => part.id);
 			if (state.running && !before?.running) { choosing = false; shotNumber = 0; shot.hidden = true; }
 			lost = false; draw();
 		} catch {
