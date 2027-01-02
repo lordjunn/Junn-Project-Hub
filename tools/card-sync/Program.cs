@@ -115,9 +115,10 @@ internal static class Program
                     3  T.G.W card level             {(_bonuses.TgwRank is { } tgw ? $"[{tgw}]" : "")}
                     4  Character ranks              {(_bonuses.CharacterRanks.Count > 0 ? $"[{_bonuses.CharacterRanks.Count} read]" : "")}
                     5  Character ranks and bonds    {(_bonuses.BondRanks.Count > 0 ? $"[{_bonuses.BondRanks.Count} bonds read]" : "")}
-                    6  Member cards                 {Count(CardKind.Member)}
-                    7  Snapshots                    {Count(CardKind.Snapshot)}
-                    8  Check the results and save the JSON
+                    6  Band items                   {(_bonuses.BandItems.Count > 0 ? $"[{_bonuses.BandItems.Count} read]" : "")}
+                    7  Member cards                 {Count(CardKind.Member)}
+                    8  Snapshots                    {Count(CardKind.Snapshot)}
+                    9  Check the results and save the JSON
                     Q  Quit
                     """);
                 Console.Write("Choose: ");
@@ -131,9 +132,10 @@ internal static class Program
                         case "3": Tgw(); break;
                         case "4": Account(false); break;
                         case "5": Account(true); break;
-                        case "6": Cards(CardKind.Member, AskForVideo(), AskForLimit(), AskForPieces()); break;
-                        case "7": Cards(CardKind.Snapshot, AskForVideo(), AskForLimit(), false); break;
-                        case "8": Review(); break;
+                        case "6": BandItems(); break;
+                        case "7": Cards(CardKind.Member, AskForVideo(), AskForLimit(), AskForPieces()); break;
+                        case "8": Cards(CardKind.Snapshot, AskForVideo(), AskForLimit(), false); break;
+                        case "9": Review(); break;
                         case "q" or null: return;
                     }
                 }
@@ -151,7 +153,7 @@ internal static class Program
             var video = AskForVideo();
             var pieces = AskForPieces();
             var clock = Stopwatch.StartNew();
-            foreach (var step in new Action[] { PlayerId, Tgw, () => Account(bonds), () => Cards(CardKind.Member, video, null, pieces), () => Cards(CardKind.Snapshot, video, null, false) })
+            foreach (var step in new Action[] { PlayerId, Tgw, BandItems, () => Account(bonds), () => Cards(CardKind.Member, video, null, pieces), () => Cards(CardKind.Snapshot, video, null, false) })
             {
                 try
                 {
@@ -306,6 +308,14 @@ internal static class Program
             var rank = screens.Shows(image, "T.G.W CARD") ? screens.TgwRank(image) : null;
             _bonuses.TgwRank = rank ?? _bonuses.TgwRank;
             Console.WriteLine(rank is null ? "The level was not read. You can type it on the correction page." : $"T.G.W card level {rank}.");
+        }
+
+        private void BandItems()
+        {
+            Open(() => Navigator.GoTo(Place.BandItems, StopPressed), "Open Band > Band Enhance, so the five band tabs show.");
+            Console.WriteLine("Reading the band items. Leave the phone alone.");
+            var stopped = false;
+            Console.WriteLine(new BandItemWalker(phone, Screens, catalog, Thread.Sleep).Run(_bonuses, () => stopped |= StopPressed(), message => Console.WriteLine("  " + message)).Message);
         }
 
         private void Account(bool withBonds)

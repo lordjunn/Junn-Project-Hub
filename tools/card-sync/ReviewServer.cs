@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace JunnCardSync;
 
-internal sealed record SaveRequest(string? PlayerId, int? TgwRank, Dictionary<int, int>? CharacterRanks, Dictionary<int, int>? BondRanks, List<SavedCard>? Cards);
+internal sealed record SaveRequest(string? PlayerId, int? TgwRank, Dictionary<int, int>? CharacterRanks, Dictionary<int, int>? BondRanks, List<SavedCard>? Cards, Dictionary<int, int>? BandItems = null);
 internal sealed record SavedCard(CardKind Kind, int Index, int? CardId, int? Level, int? Training, int? Rank, int? LiveSkill, int? GekisoSkill, bool Skip);
 internal sealed record SaveReply(bool Saved, string? Path, string? Json, IReadOnlyList<string> Problems);
 
@@ -92,7 +92,7 @@ internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> r
                 await Send(context, 200, "text/html; charset=utf-8", Page());
                 break;
             case ("GET", "/data"):
-                await SendJson(context, new { catalog.Cards, catalog.Characters, catalog.Bands, catalog.Bonds, catalog.MemberCaps, catalog.SnapshotCaps, Readings = readings, Bonuses = bonuses });
+                await SendJson(context, new { catalog.Cards, catalog.Characters, catalog.Bands, catalog.Bonds, catalog.BandItems, catalog.MemberCaps, catalog.SnapshotCaps, Readings = readings, Bonuses = bonuses });
                 break;
             case ("GET", "/image"):
                 var image = readings.FirstOrDefault(reading => reading.Kind.ToString() == request.QueryString["kind"] && reading.Index.ToString() == request.QueryString["index"]) is { } found ? screenshot(found) : null;
@@ -121,7 +121,7 @@ internal sealed class ReviewServer(Catalog catalog, IReadOnlyList<CardReading> r
             Kind = card.Kind, Index = card.Index, CardId = card.CardId, Level = card.Level, Training = card.Training, Rank = card.Rank,
             LiveSkill = card.LiveSkill, GekisoSkill = card.GekisoSkill, Skip = card.Skip
         }).ToArray();
-        var extras = new AccountBonuses { TgwRank = request.TgwRank, CharacterRanks = request.CharacterRanks ?? [], BondRanks = request.BondRanks ?? [] };
+        var extras = new AccountBonuses { TgwRank = request.TgwRank, CharacterRanks = request.CharacterRanks ?? [], BondRanks = request.BondRanks ?? [], BandItems = request.BandItems ?? [] };
         var problems = GameSave.Problems(request.PlayerId, cards, extras, catalog);
         if (problems.Count > 0)
         {

@@ -83,6 +83,66 @@ internal sealed class ScreenImage(int width, int height, byte[] pixels)
         return count == 0 ? 0 : (double)total / count;
     }
 
+    /// <summary>
+    /// Keeps only white text that has a blue outline, in black on white. Everything that can be reached from the edge of
+    /// the area without crossing the outline is background, even when it is as white as the text.
+    /// </summary>
+    public ScreenImage InsideOutline(Area area)
+    {
+        int left = (int)area.Left, top = (int)area.Top, width = (int)(area.Right - area.Left), height = (int)(area.Bottom - area.Top);
+        var output = new byte[width * height * 4];
+        Array.Fill(output, (byte)255);
+        var outside = new bool[width * height];
+        var next = new Stack<(int X, int Y)>();
+        void Visit(int x, int y)
+        {
+            if (x < 0 || y < 0 || x >= width || y >= height || outside[y * width + x])
+            {
+                return;
+            }
+
+            var (b, g, r) = At(left + x, top + y);
+            if (b - r > 45 && b - g > 45)
+            {
+                return;
+            }
+
+            outside[y * width + x] = true;
+            next.Push((x, y));
+        }
+
+        for (var x = 0; x < width; x++)
+        {
+            Visit(x, 0);
+            Visit(x, height - 1);
+        }
+
+        for (var y = 0; y < height; y++)
+        {
+            Visit(0, y);
+            Visit(width - 1, y);
+        }
+
+        while (next.TryPop(out var place))
+        {
+            Visit(place.X - 1, place.Y);
+            Visit(place.X + 1, place.Y);
+            Visit(place.X, place.Y - 1);
+            Visit(place.X, place.Y + 1);
+        }
+
+        for (var place = 0; place < outside.Length; place++)
+        {
+            if (!outside[place])
+            {
+                var (b, g, r) = At(left + place % width, top + place / width);
+                output[place * 4] = output[place * 4 + 1] = output[place * 4 + 2] = (byte)(255 - Math.Min(r, Math.Min(g, b)));
+            }
+        }
+
+        return new ScreenImage(width, height, output);
+    }
+
     /// <summary>Average colour difference (0 to 255) between the same area of two screenshots.</summary>
     public static double Difference(ScreenImage first, ScreenImage second, Area area)
     {

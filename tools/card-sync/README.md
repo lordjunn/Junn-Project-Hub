@@ -22,11 +22,12 @@ A Windows app that reads your BanG Dream! Our Notes cards from an Android phone'
    - **Player ID**
    - **Member cards** and **Snapshots**: all cards or a number of cards, with optional video for Haneoka's own importer
    - **T.G.W card level**
+   - **Band items**, such as Tomori's Mic
    - **Character ranks**, with or without **bonds**
 6. Choose **Check the results and save the JSON**. Fix anything under **To check**, save, and press **Copy JSON**. The left and right arrow keys change pages. Click a number box to change it with the mouse wheel, or hold its `+` or `-`.
 7. In Haneoka's Team Builder, choose **Import**, then **Paste JSON, a code or a card list**. Its **Import JSON** file button did nothing when this was written. If you only read some of your cards, choose **Merge ownership**.
 
-After members and snapshots, the app lists the cards the game marks as ready to awaken, limit break or level up. It can also check that an Awaken mark is not only there because of general pieces. It never upgrades anything for you.
+After members and snapshots, the app lists the cards the game marks as ready to awaken, limit break or level up, and after band items the ones it marks as ready to upgrade. It can also check that an Awaken mark is not only there because of general pieces. It never upgrades anything for you.
 
 Leave the phone alone while it works. Everything together takes about 20 minutes. Press `Q` in the app to stop. Cards take about 3 to 4 seconds each, and all ranks with bonds take about 8 minutes.
 

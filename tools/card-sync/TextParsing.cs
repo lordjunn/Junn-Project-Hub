@@ -5,6 +5,9 @@ namespace JunnCardSync;
 internal sealed record TextLine(string Text, double X, double Y, double Width, double Height)
 {
     public double MiddleY => Y + Height / 2;
+    public double MiddleX => X + Width / 2;
+    /// <summary>The line's single words with their own places.</summary>
+    public IReadOnlyList<TextLine> Words { get; init; } = [];
 }
 
 /// <summary>Turns recognised text into values. A value that is not clearly readable is null, never a guess.</summary>
@@ -85,6 +88,13 @@ internal static partial class TextParsing
     {
         var match = Regex.Match(text, $@"RANK\s*(\d{{1,2}})\s*([/1Il|]|(?<=\d)\s)\s*{most}\s*$", RegexOptions.IgnoreCase);
         return match.Success && !text.Replace(" ", "").EndsWith($"K11{most}", StringComparison.OrdinalIgnoreCase) && int.Parse(match.Groups[1].Value) is var rank && rank >= 1 && rank <= most ? rank : null;
+    }
+
+    /// <summary>The number in "Lv.15", on its own.</summary>
+    public static int? LevelOnly(string text, int most)
+    {
+        var match = Regex.Match(text, @"L[vV\w]{0,1}\s*[.,]?\s*([\dlI|OoSZ]{1,2})\s*$");
+        return match.Success && int.TryParse(Digits(match.Groups[1].Value), out var level) && level >= 1 && level <= most ? level : null;
     }
 
     /// <summary>A number that was shown three times in a row, such as "191919". All three must agree.</summary>

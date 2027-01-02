@@ -24,13 +24,15 @@ public class NavigatorTests
             var next = Screen switch
             {
                 "TITLE" when tap == _at.TitleStart => "News",
-                "News" when tap == _at.NewsClose => "HOME",
+                "News" when tap == _at.NewsClose => "NOTICE",
+                "NOTICE" when tap == _at.NoticeNext => "HOME",
                 "HOME" when tap == _at.HomeBand => "Band",
                 "HOME" when tap == _at.HomeShop => "Shop",
                 "HOME" when tap == _at.HomeName => "Profile",
                 "Band" when tap == _at.BandMember => "Member List",
                 "Band" when tap == _at.BandSnapshot => "Snapshot List",
                 "Band" when tap == _at.BandCharacter => "Character",
+                "Band" when tap == _at.BandEnhance => "Band Upgrade",
                 "Shop" when tap == _at.ShopTgw => "T.G.W CARD",
                 "HOME" when tap == _at.MenuButton => "MENU",
                 "MENU" when tap == _at.MenuItems => "Items",
@@ -38,20 +40,21 @@ public class NavigatorTests
                 "Items" when tap == _at.PieceTab => "PIECES",
                 "Member List" when tap == _at.FirstCard(CardKind.Member) => "Member Details",
                 "Snapshot List" when tap == _at.FirstCard(CardKind.Snapshot) => "Snapshot Details",
-                "Member List" or "Snapshot List" or "Character" when tap == _at.Back => "Band",
+                "Member List" or "Snapshot List" or "Character" or "Band Upgrade" when tap == _at.Back => "Band",
                 "REWARD" when tap == _at.RewardClose => "RANKUP",
                 "RANKUP" when tap == (11, 22) => "Character Details",
-                not ("HOME" or "TITLE" or "News" or "REWARD" or "RANKUP" or "MYSTERY" or "MENU") when tap == _at.HomeButton => "HOME",
+                not ("HOME" or "TITLE" or "News" or "REWARD" or "RANKUP" or "NOTICE" or "MYSTERY" or "MENU") when tap == _at.HomeButton => "HOME",
                 _ => null
             };
             if (next is null) { Wrong++; return; }
             Screen = Interrupt?.Invoke(next) ?? next;
         }
-        public string Header(ScreenImage image) => Screen is "HOME" or "TITLE" or "REWARD" or "RANKUP" or "MYSTERY" or "MENU" ? "" : Screen == "PIECES" ? "Items" : Screen;
+        public string Header(ScreenImage image) => Screen is "HOME" or "TITLE" or "REWARD" or "RANKUP" or "NOTICE" or "MYSTERY" or "MENU" ? "" : Screen == "PIECES" ? "Items" : Screen;
         public bool IsHome(ScreenImage image) => Screen == "HOME";
         public bool IsTitleScreen(ScreenImage image) => Screen == "TITLE";
         public bool IsMenu(ScreenImage image) => Screen == "MENU";
         public bool IsPieceList(ScreenImage image) => Screen == "PIECES";
+        public bool IsNotice(ScreenImage image) => Screen == "NOTICE";
         public bool IsNewsBox(ScreenImage image) => Screen == "News";
         public bool IsRewardBox(ScreenImage image) => Screen == "REWARD";
         public (int X, int Y)? RankUpOk(ScreenImage image) => Screen == "RANKUP" ? (11, 22) : null;
@@ -62,9 +65,9 @@ public class NavigatorTests
     public static TheoryData<string, int, string> Ways()
     {
         var ways = new TheoryData<string, int, string>();
-        foreach (var start in new[] { "TITLE", "News", "HOME", "Band", "Member List", "Snapshot Details", "Character Details", "Select Bond", "Shop", "T.G.W CARD", "Profile", "REWARD", "MENU", "Items", "PIECES" })
+        foreach (var start in new[] { "TITLE", "News", "HOME", "Band", "Member List", "Snapshot Details", "Character Details", "Select Bond", "Shop", "T.G.W CARD", "Profile", "REWARD", "RANKUP", "NOTICE", "Band Upgrade", "MENU", "Items", "PIECES" })
         {
-            foreach (var (place, name) in new[] { (Place.Home, "HOME"), (Place.Band, "Band"), (Place.MemberList, "Member List"), (Place.SnapshotList, "Snapshot List"), (Place.CharacterList, "Character"), (Place.TgwCard, "T.G.W CARD"), (Place.Profile, "Profile"), (Place.Pieces, "PIECES") })
+            foreach (var (place, name) in new[] { (Place.Home, "HOME"), (Place.Band, "Band"), (Place.MemberList, "Member List"), (Place.SnapshotList, "Snapshot List"), (Place.CharacterList, "Character"), (Place.TgwCard, "T.G.W CARD"), (Place.Profile, "Profile"), (Place.Pieces, "PIECES"), (Place.BandItems, "Band Upgrade") })
             {
                 ways.Add(start, (int)place, name);
             }

@@ -129,6 +129,48 @@ internal sealed class ScreenReader(ITextReader text)
         return null;
     }
 
+    /// <summary>
+    /// The items on the Band Upgrade screen. Each column is found by the word "Enhance" on its button, the name above it
+    /// says which item it is, and a level needs two readings that agree and no other reading as often.
+    /// </summary>
+    public IReadOnlyList<BandItemReading> ReadBandItems(ScreenImage image, IReadOnlyList<BandItem> known)
+    {
+        const double size = 1.5;
+        const int border = 40;
+        var layout = new ScreenLayout(image.Width, image.Height);
+        var area = layout.EnhanceLabels;
+        var scale = size * layout.TextScale;
+        var labels = Plain(image, layout, area, size).SelectMany(line => line.Words).Where(word => Similar(word.Text, "Enhance"))
+            .Select(word => (X: area.Left + (word.MiddleX - border) / scale, Y: area.Top + (word.MiddleY - border) / scale)).OrderBy(label => label.X).ToArray();
+        var items = new List<BandItemReading>();
+        foreach (var label in labels)
+        {
+            var item = new[] { 2.0, 3.0 }.Select(at => FindItem(Join(White(image, layout, layout.ItemName(label), at, 190)), known)).FirstOrDefault(found => found is not null);
+            if (item is null || items.Any(row => row.Item == item))
+            {
+                continue;
+            }
+
+            var spot = layout.ItemLevel(label);
+            var digits = image.InsideOutline(spot);
+            var whole = new Area(0, 0, digits.Width, digits.Height);
+            var votes = new[] { 1.5, 2, 2.5, 3, 4 }.SelectMany(at => new[] { Join(text.Read(digits.Prepare(whole, at * layout.TextScale, (r, _, _) => r))), Join(Plain(image, layout, spot, at)) })
+                .Select(read => TextParsing.LevelOnly(read, item.MostLevel)).Where(level => level is not null)
+                .GroupBy(level => level).Select(group => (Level: group.Key, Count: group.Count())).OrderByDescending(group => group.Count).ToArray();
+            items.Add(new(item, votes.Length > 0 && votes[0].Count > 1 && (votes.Length == 1 || votes[0].Count > votes[1].Count) ? votes[0].Level : null, layout.HasEnhanceBadge(image, label)));
+        }
+
+        return items;
+    }
+
+    internal static BandItem? FindItem(string name, IReadOnlyList<BandItem> known)
+    {
+        static string Letters(string value) => string.Concat(value.Normalize(System.Text.NormalizationForm.FormD).Where(letter => char.IsAsciiLetter(letter))).ToLowerInvariant();
+        var read = Letters(name);
+        var best = known.Select(item => (item, distance: AccountWalker.Distance(read, Letters(item.Name)))).OrderBy(pair => pair.distance).ToArray();
+        return read.Length > 0 && best.Length > 0 && best[0].distance <= Letters(best[0].item.Name).Length / 5 && (best.Length == 1 || best[1].distance > best[0].distance) ? best[0].item : null;
+    }
+
     private static string FirstReadable(IEnumerable<string> reads, Func<string, bool> readable)
     {
         string? first = null;

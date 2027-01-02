@@ -102,10 +102,11 @@ public class CaptureCheck(ITestOutputHelper output)
                 "Member Details" or "Snapshot Details" => Card(header == "Member Details" ? CardKind.Member : CardKind.Snapshot),
                 "Character Details" => $"{reader.ReadWhite(image, at.CharacterName)} {screens.CharacterRank(image)}",
                 "Items" => $"{reader.ReadPiece(image)}; {string.Join(", ", at.PieceRows(image).SelectMany(row => row).Select(cell => icons.OrderBy(pair => pair.Value.Difference(image, cell, at.Scale)).Select(pair => $"{pair.Key.Band}{pair.Key.RarityName} {pair.Value.Difference(image, cell, at.Scale):0}").First()))}",
+                BandItemWalker.Header => string.Join(", ", screens.BandItems(image, catalog.BandItems).Select(row => $"{row.Item.Name} {row.Level} {row.Ready}")),
                 "T.G.W CARD" => $"{screens.TgwRank(image)}",
                 _ => $"bond {screens.Bond(image)}"
             };
-            lines.Add($"{Path.GetFileNameWithoutExtension(file)}\t[{header}]\thome {screens.IsHome(image)}\ttitle {screens.IsTitleScreen(image)}\tmenu {screens.IsMenu(image)}\tpieces {screens.IsPieceList(image)}\tnews {screens.IsNewsBox(image)}\treward {screens.IsRewardBox(image)}\trankup {screens.RankUpOk(image)}\tid {screens.PlayerId(image)?.Length}\t{more}");
+            lines.Add($"{Path.GetFileNameWithoutExtension(file)}\t[{header}]\thome {screens.IsHome(image)}\ttitle {screens.IsTitleScreen(image)}\tmenu {screens.IsMenu(image)}\tpieces {screens.IsPieceList(image)}\tnews {screens.IsNewsBox(image)}\treward {screens.IsRewardBox(image)}\trankup {screens.RankUpOk(image)} notice {screens.IsNotice(image)}\tid {screens.PlayerId(image)?.Length}\t{more}");
 
             string Card(CardKind kind)
             {

@@ -124,10 +124,11 @@ public sealed class ReviewServerTests : IDisposable
     [Fact]
     public async Task SavesCorrectedCards()
     {
-        var reply = await Save("""{"playerId":"30000000001","tgwRank":5,"characterRanks":{"7":12},"bondRanks":{},"cards":[{"kind":0,"index":0,"cardId":2,"level":55,"training":3,"rank":1,"liveSkill":2,"gekisoSkill":null,"skip":false}]}""");
+        var reply = await Save("""{"playerId":"30000000001","tgwRank":5,"characterRanks":{"7":12},"bondRanks":{},"bandItems":{"11":16},"cards":[{"kind":0,"index":0,"cardId":2,"level":55,"training":3,"rank":1,"liveSkill":2,"gekisoSkill":null,"skip":false}]}""");
         Assert.True(reply.GetProperty("saved").GetBoolean());
         var player = JsonDocument.Parse(await File.ReadAllTextAsync(reply.GetProperty("path").GetString()!)).RootElement.GetProperty("player");
         Assert.Equal((2, 250000), (player.GetProperty("_memberCards")[0].GetProperty("_masterId").GetInt32(), player.GetProperty("_memberCards")[0].GetProperty("_exp").GetInt32()));
+        Assert.Equal(16, player.GetProperty("_bandItems")[0].GetProperty("_level").GetInt32());
         Assert.Equal(5, player.GetProperty("playerModifiers").GetProperty("vipRank").GetInt32());
         Assert.True(_server.Saved.IsCompletedSuccessfully);
     }

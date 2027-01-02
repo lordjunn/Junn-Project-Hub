@@ -1,6 +1,6 @@
 namespace JunnCardSync;
 
-internal enum Place { Home, Band, MemberList, SnapshotList, CharacterList, Shop, TgwCard, Profile, Pieces }
+internal enum Place { Home, Band, MemberList, SnapshotList, CharacterList, Shop, TgwCard, Profile, Pieces, BandItems }
 
 internal interface IGameScreens
 {
@@ -9,6 +9,8 @@ internal interface IGameScreens
     bool IsHome(ScreenImage image);
     bool IsTitleScreen(ScreenImage image);
     bool IsNewsBox(ScreenImage image);
+    /// <summary>A full-screen notice with "TAP TO NEXT" below it.</summary>
+    bool IsNotice(ScreenImage image);
     bool IsMenu(ScreenImage image);
     bool IsPieceList(ScreenImage image);
     bool IsRewardBox(ScreenImage image);
@@ -29,7 +31,7 @@ internal sealed class GameNavigator(IPhone phone, IGameScreens screens, Action<T
     private static readonly Dictionary<Place, string> Headers = new()
     {
         [Place.Band] = "Band", [Place.MemberList] = "Member List", [Place.SnapshotList] = "Snapshot List",
-        [Place.CharacterList] = "Character", [Place.Shop] = "Shop", [Place.TgwCard] = "T.G.W CARD", [Place.Profile] = "Profile", [Place.Pieces] = "Items"
+        [Place.CharacterList] = "Character", [Place.Shop] = "Shop", [Place.TgwCard] = "T.G.W CARD", [Place.Profile] = "Profile", [Place.Pieces] = "Items", [Place.BandItems] = BandItemWalker.Header
     };
 
     /// <summary>Screens that have the same Home button in the same corner.</summary>
@@ -127,9 +129,9 @@ internal sealed class GameNavigator(IPhone phone, IGameScreens screens, Action<T
             return target switch { Place.Profile => at.HomeName, Place.Shop or Place.TgwCard => at.HomeShop, Place.Pieces => at.MenuButton, _ => at.HomeBand };
         }
 
-        if (ScreenReader.Similar(header, "Band") && target is (Place.MemberList or Place.SnapshotList or Place.CharacterList))
+        if (ScreenReader.Similar(header, "Band") && target is (Place.MemberList or Place.SnapshotList or Place.CharacterList or Place.BandItems))
         {
-            return target switch { Place.MemberList => at.BandMember, Place.SnapshotList => at.BandSnapshot, _ => at.BandCharacter };
+            return target switch { Place.MemberList => at.BandMember, Place.SnapshotList => at.BandSnapshot, Place.BandItems => at.BandEnhance, _ => at.BandCharacter };
         }
 
         if (target == Place.Pieces && ScreenReader.Similar(header, "Items"))
@@ -147,7 +149,7 @@ internal sealed class GameNavigator(IPhone phone, IGameScreens screens, Action<T
             return at.ShopTgw;
         }
 
-        if (target == Place.Band && (ScreenReader.Similar(header, "Member List") || ScreenReader.Similar(header, "Snapshot List") || ScreenReader.Similar(header, "Character")))
+        if (target == Place.Band && (ScreenReader.Similar(header, "Member List") || ScreenReader.Similar(header, "Snapshot List") || ScreenReader.Similar(header, "Character") || ScreenReader.Similar(header, BandItemWalker.Header)))
         {
             return at.Back;
         }
@@ -161,6 +163,12 @@ internal sealed class GameNavigator(IPhone phone, IGameScreens screens, Action<T
         {
             log("Closing the game's news.");
             return at.NewsClose;
+        }
+
+        if (screens.IsNotice(image))
+        {
+            log("Going past the game's notice.");
+            return at.NoticeNext;
         }
 
         if (screens.IsRewardBox(image))

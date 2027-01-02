@@ -13,6 +13,9 @@ internal sealed class AccountBonuses
     public int? TgwRank { get; set; }
     public Dictionary<int, int> CharacterRanks { get; init; } = [];
     public Dictionary<int, int> BondRanks { get; init; } = [];
+    public Dictionary<int, int> BandItems { get; init; } = [];
+    /// <summary>Band items the game marks as ready to upgrade. Only shown to the user.</summary>
+    public HashSet<int> ReadyBandItems { get; init; } = [];
 }
 
 /// <summary>Writes Haneoka's documented haneoka-game-save-v1 format.</summary>
@@ -73,7 +76,19 @@ internal static partial class GameSave
             problems.AddRange(ranks.Values.Where(rank => !table.ContainsKey(rank)).Distinct().Select(rank => $"There is no {label} {rank}."));
         }
 
-        if (used.Length == 0 && bonuses.TgwRank is null && bonuses.CharacterRanks.Count == 0 && bonuses.BondRanks.Count == 0)
+        foreach (var (id, level) in bonuses.BandItems)
+        {
+            if (catalog.BandItems.FirstOrDefault(item => item.Id == id) is not { } item)
+            {
+                problems.Add($"There is no band item {id}.");
+            }
+            else if (level < 1 || level > item.MostLevel)
+            {
+                problems.Add($"{item.Name}: the level must be 1 to {item.MostLevel}.");
+            }
+        }
+
+        if (used.Length == 0 && bonuses.TgwRank is null && bonuses.CharacterRanks.Count == 0 && bonuses.BondRanks.Count == 0 && bonuses.BandItems.Count == 0)
         {
             problems.Add("There is nothing to save.");
         }
@@ -98,6 +113,7 @@ internal static partial class GameSave
             ("_masterId", reading.CardId), ("_exp", Exp(reading, catalog)), ("_rank", reading.Rank))));
         AddRows(player, "_characters", bonuses.CharacterRanks.OrderBy(pair => pair.Key).Select(pair => Row(("_masterId", pair.Key), ("_exp", ExpAt(catalog.CharacterRankExp, pair.Value)), ("_rank", pair.Value))));
         AddRows(player, "_characterFriendships", bonuses.BondRanks.OrderBy(pair => pair.Key).Select(pair => Row(("_masterCharacterFriendshipId", pair.Key), ("_exp", ExpAt(catalog.BondRankExp, pair.Value)), ("_rank", pair.Value))));
+        AddRows(player, "_bandItems", bonuses.BandItems.OrderBy(pair => pair.Key).Select(pair => Row(("_masterId", pair.Key), ("_level", pair.Value))));
         if (bonuses.TgwRank is { } tgw)
         {
             player["playerModifiers"] = new JsonObject { ["vipRank"] = tgw };

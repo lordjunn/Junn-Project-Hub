@@ -80,8 +80,8 @@
 				<strong>Let it go through your cards</strong>
 				<span>
 					It reads level, training, awakening and skill levels for members, and level and limit break for
-					snapshots. It stops when it is back at the first card. T.G.W card level, character ranks and bond
-					ranks are separate steps, or it can do everything in one go. It also lists cards the game marks as ready to upgrade.
+					snapshots. It stops when it is back at the first card. T.G.W card level, band items,
+					character ranks and bond ranks are separate steps, or it can do everything in one go. It also lists cards the game marks as ready to upgrade.
 				</span>
 			</li>
 			<li>

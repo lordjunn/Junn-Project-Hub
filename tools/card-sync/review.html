@@ -93,6 +93,7 @@
 		<div id="rank-filters" class="panel row"></div>
 		<div class="panel"><h2>Character ranks</h2><div id="ranks" class="grid"></div></div>
 		<div class="panel" id="bond-panel"><h2>Bond ranks</h2><div id="bonds" class="grid"></div></div>
+		<div class="panel" id="item-panel"><h2>Band items</h2><div id="band-items" class="grid"></div></div>
 	</section>
 </main>
 <div id="bar"><div><button id="save" class="main">Save JSON</button><button id="copy" hidden>Copy JSON</button><div id="message" role="status"></div></div></div>
@@ -112,7 +113,7 @@ const UPGRADES = [['Awaken', 'can be awakened'], ['Limit break', 'can be limit b
 const VALUES = ['cardId', 'level', 'training', 'rank', 'liveSkill', 'gekisoSkill', 'skip'];
 
 let data, items = [], tab = 'all', page = 0, shown = [], target = null, savedJson = '', saved = true;
-const byId = [new Map(), new Map()], ranksById = new Map(), bondsById = new Map(), people = new Map();
+const byId = [new Map(), new Map()], ranksById = new Map(), bondsById = new Map(), itemsById = new Map(), people = new Map();
 const rankFilters = { order: '', people: new Set(), bands: new Set() };
 let pairs = [];
 const peopleList = () => [...people.values()].sort((a, b) => a.name.localeCompare(b.name)).map((person) => [person.id, person.name]);
@@ -393,7 +394,7 @@ function drawReady() {
 
 function drawTabs() {
 	const count = (test) => items.filter(test).length, members = count((item) => item.kind === MEMBER), snapshots = items.length - members, check = count(needsCheck);
-	const tabs = [['all', 'All cards', items.length, members > 0 && snapshots > 0], ['0', 'Members', members, members > 0], ['1', 'Snapshots', snapshots, snapshots > 0], ['ranks', 'Ranks and bonds', null, true], ['check', 'To check', check, check > 0]].filter(([, , , show]) => show);
+	const tabs = [['all', 'All cards', items.length, members > 0 && snapshots > 0], ['0', 'Members', members, members > 0], ['1', 'Snapshots', snapshots, snapshots > 0], ['ranks', 'Ranks, bonds and items', null, true], ['check', 'To check', check, check > 0]].filter(([, , , show]) => show);
 	if (!tabs.some(([name]) => name === tab)) { tab = tabs[0][0]; queueMicrotask(() => open(tab)); }
 	$('tabs').replaceChildren(...tabs.map(([name, text, number]) => {
 		const button = make('button', { type: 'button', role: 'tab', value: name, className: name === 'check' ? 'flag' : '', ariaSelected: String(name === tab), tabIndex: name === tab ? 0 : -1 }, text, ...(number === null ? [] : [make('span', { className: 'badge', textContent: number })]));
@@ -415,23 +416,25 @@ function goTo(kind, index) {
 	document.querySelector('.target')?.scrollIntoView({ block: 'center' });
 }
 
-/** Both lists are drawn from the stored numbers, so sorting and filtering never lose an edit. */
+/** The lists are drawn from the stored numbers, so sorting and filtering never lose an edit. */
 function drawRanks() {
-	const fits = (ids) => (!rankFilters.people.size || ids.some((id) => rankFilters.people.has(id))) && (!rankFilters.bands.size || ids.some((id) => rankFilters.bands.has(people.get(id).band)));
+	const fits = (ids) => (!rankFilters.people.size || ids.some((id) => rankFilters.people.has(id))) && (!rankFilters.bands.size || ids.some((id) => rankFilters.bands.has(people.get(id)?.band)));
 	const list = (holder, store, entries) => {
 		const shownNow = entries.filter((entry) => fits(entry.ids)), value = (entry) => store.get(entry.id);
 		// Empty ones go last either way.
 		if (rankFilters.order) shownNow.sort((a, b) => (value(a) === null) - (value(b) === null) || (rankFilters.order === 'high' ? value(b) - value(a) : value(a) - value(b)) || a.place - b.place);
 		$(holder).replaceChildren(...(shownNow.length ? shownNow.map((entry) => {
 			const name = make('span', { textContent: entry.name }), row = make('div', { className: 'rank' }, name), mark = () => row.classList.toggle('empty', store.get(entry.id) === null);
-			row.append(stepper({ label: entry.name, hideLabel: true, max: () => 50, get: () => store.get(entry.id), set: (next) => { store.set(entry.id, next); edited(); mark(); } }).node);
-			faces(row, name, entry.ids.map((id) => people.get(id))); mark();
+			row.append(stepper({ label: entry.name, hideLabel: true, max: () => entry.most ?? 50, get: () => store.get(entry.id), set: (next) => { store.set(entry.id, next); edited(); mark(); } }).node);
+			if (entry.ready) name.append(make('span', { className: 'badge', textContent: 'can be upgraded' }));
+			faces(row, name, entry.ids.map((id) => people.get(id)).filter(Boolean)); mark();
 			return row;
 		}) : [make('p', { textContent: 'None match these filters.' })]));
 	};
 	$('peek').hidden = true;
 	list('ranks', ranksById, [...people.values()].sort((a, b) => a.id - b.id).map((person, place) => ({ id: person.id, name: person.name, ids: [person.id], place })));
 	list('bonds', bondsById, pairs.map((bond, place) => ({ id: bond.id, name: `${people.get(bond.first).short} & ${people.get(bond.second).short}`, ids: [bond.first, bond.second], place })));
+	list('band-items', itemsById, data.bandItems.map((item, place) => ({ id: item.id, name: item.name, ids: [item.characterId], most: item.mostLevel, ready: data.bonuses.readyBandItems.includes(item.id), place })));
 }
 
 function drawRankFilters() {
@@ -461,6 +464,9 @@ async function load() {
 	for (const id of people.keys()) ranksById.set(id, data.bonuses.characterRanks[id] ?? null);
 	if (hasBonds) for (const bond of pairs) bondsById.set(bond.id, data.bonuses.bondRanks[bond.id] ?? null);
 	$('bond-panel').hidden = !hasBonds;
+	const hasItems = Object.keys(data.bonuses.bandItems).length > 0;
+	if (hasItems) for (const item of data.bandItems) itemsById.set(item.id, data.bonuses.bandItems[item.id] ?? null);
+	$('item-panel').hidden = !hasItems;
 	drawRankFilters(); drawRanks();
 	open(items.some((item) => item.kind === MEMBER) && items.some((item) => item.kind !== MEMBER) ? 'all' : items.length ? String(items[0].kind) : 'ranks');
 }
@@ -500,7 +506,7 @@ $('save').addEventListener('click', async () => {
 	$('save').disabled = true;
 	try {
 		const cards = items.map((item) => ({ kind: item.kind, index: item.index, ...Object.fromEntries(VALUES.map((name) => [name, item[name]])) }));
-		const reply = await (await fetch(at('/save'), { method: 'POST', body: JSON.stringify({ playerId: $('player').value.trim(), tgwRank: tgwLevel, characterRanks: filled(ranksById), bondRanks: filled(bondsById), cards }) })).json();
+		const reply = await (await fetch(at('/save'), { method: 'POST', body: JSON.stringify({ playerId: $('player').value.trim(), tgwRank: tgwLevel, characterRanks: filled(ranksById), bondRanks: filled(bondsById), bandItems: filled(itemsById), cards }) })).json();
 		savedJson = reply.json ?? ''; $('copy').hidden = !reply.saved;
 		if (reply.saved) {
 			saved = true;

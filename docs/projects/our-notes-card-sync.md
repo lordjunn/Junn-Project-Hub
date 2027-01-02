@@ -15,7 +15,7 @@ Card Sync is an unofficial fan project. It is not made, checked or approved by B
 - checks which device is connected and which app is in front
 - starts the game if it is not open
 - takes screenshots, which go straight to your PC
-- taps and swipes between the game's own screens, and closes the game's news, reward and rank-up messages
+- taps and swipes between the game's own screens, and closes the game's news, notices, and reward and rank-up messages
 - records the screen, only if you ask for video. The video sits in the device's `Movies` folder as `junn-card-sync-….mp4` until it is copied to your PC, then it is deleted. If the cable comes out halfway, one may be left there.
 
 It installs nothing and changes no settings.
@@ -39,9 +39,9 @@ Do not just take my word for it. [The source code is right there](https://github
 
 ## Non-negotiable data boundary
 
-The app is screen-only. It may check device status and the foreground app, take screenshots, record the visible display, start the game, and send scrolling and navigation gestures: the ways between the game's own screens, next card, next character, open bonds, open one bond, close it, back, selecting an item in the Piece list, and closing the game's news, reward and rank-up messages. It must not:
+The app is screen-only. It may check device status and the foreground app, take screenshots, record the visible display, start the game, and send scrolling and navigation gestures: the ways between the game's own screens, next card, next character, band tabs, open bonds, open one bond, close it, back, selecting an item in the Piece list, and closing the game's news, notices, and reward and rank-up messages. It must not:
 
-- press level-up, training, awakening, skill-upgrade, limit break, use, claim, story, gacha or purchase buttons, or spend anything
+- press level-up, Lv. Enhance, training, awakening, skill-upgrade, limit break, use, claim, story, gacha or purchase buttons, or spend anything
 - pull game-private files, read logs or databases, or use root
 - upload captures or account data to Junn Project Hub or anywhere else
 
@@ -55,6 +55,7 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 | Snapshot: card, level, limit break | Snapshot Details, card by card | JSON or video |
 | Player ID | Profile | JSON |
 | T.G.W card level | Shop > T.G.W card | JSON |
+| Band items, such as Tomori's Mic | Band > Band Enhance, one page per band | JSON |
 | Character ranks | Character Details, character by character | JSON |
 | Bond ranks | Select Bond, each pair once (50 on the Global server) | JSON |
 
@@ -71,11 +72,12 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 - **Upgrade suggestions:** a red `!` on a card's buttons shows that it can be awakened, limit broken or levelled up. An Awaken badge can also come from general or band pieces. The app can read those counts at the top of Items > Piece and compare them with what the next stage needs: 60, 120, 180 or 240. If they do not cover it, the card's own pieces are behind the badge and the card is suggested. If they do, it is only flagged, because its own pieces may or may not be enough. This check is optional and takes about 25 seconds. The app only tells the user. Training and skills are left out, because nearly every card has those badges.
 - **EXP:** Haneoka keeps the higher EXP when merging, so the JSON holds the EXP that the level starts at, not the level itself.
 - **Characters:** the next arrow loops within one band, so the app goes through the five band tabs. Opening a character can make the game claim a waiting reward by itself; the app closes only that box and says so.
+- **Band items:** the app only taps the five band tabs and reads the names and levels on each page. It finds the columns by the word "Enhance" on their buttons, but never presses those. The level is white with a purple outline over the instrument, so everything outside the outline is removed first. Two readings must agree, otherwise the level stays empty. Each level adds 0.1% to the whole band, and Haneoka works that out itself. A red `!` on an item's button means it can be upgraded, and the app lists those. No item had one yet, so that part has only automated tests.
 - **Single digits:** Windows' text recognition skips a digit that stands alone, so such a number is shown to it three times in a row, and a lone 1 is recognised by its narrow shape.
 - **List end:** card badges glow while the list is still, so small changes are ignored when looking for the end.
 - **Files:** captures are saved beside the app, not in Documents, because OneDrive often uploads that folder.
 - **Bonds:** heads are visited in character order and each pair is opened once. The page title decides which pair a rank belongs to.
-- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in, and a band button above the names ticks the whole band. Ranks and bonds can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
+- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in, and a band button above the names ticks the whole band. Ranks, bonds and band items can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
 - **Recording parts:** Android stops a recording at 180 seconds. Long captures are split at about 140 seconds, and a part that ended early is named `-incomplete` and reported.
 
 ## JSON fields
@@ -86,6 +88,7 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 | Snapshot | `_supportCards[]`: `_masterId`, `_exp`, `_rank` (limit break) |
 | Character rank | `_characters[]`: `_masterId`, `_exp`, `_rank` |
 | Bond rank | `_characterFriendships[]`: `_masterCharacterFriendshipId`, `_exp`, `_rank` |
+| Band item | `_bandItems[]`: `_masterId`, `_level` |
 | T.G.W card level | `playerModifiers.vipRank` |
 
 The format needs the 11-digit player ID. It is read from the profile screen or typed on the correction page, and it is written only to the local file.
@@ -103,7 +106,8 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 | A save with no cards is refused with "No supported card entries found". | Include at least one card. |
 | **Replace member and Snapshot ownership** marks every card missing from the file as not owned. | Choose **Merge ownership** for a partial file. |
 | The Team Builder does not use bond ranks. | They belong to the account's game saves. [Haneoka's guide](https://docs.haneoka.org/guides/game-import/) says to sign in and use **Account > Game accounts > Game saves > Import game data > Paste Haneoka save JSON**, which takes `_characterFriendships` with `_exp` or `_rank`. This has not been tried. |
-| The card API returns 10 cards a page even with `limit=100`. | Follow `nextCursor` until it is empty. |
+| The card API returns 10 cards a page, and the band item list 8, even with `limit=100`. | Follow `nextCursor` until it is empty. |
+| `/api/v1/band-items` lists effects up to level 50, but levels only up to 30. | Take the highest level from `levels`, not `effects`. |
 | The snapshot total can be one higher than the list. | Unreleased cards are counted but not listed. |
 | Level tables are at `/api/v1/progression/views/member-card-levels` and `support-card-levels`. | Use them to turn levels into EXP. |
 
@@ -123,6 +127,7 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 - The next arrow on cards loops through all of them. On characters it loops within one band.
 - Opening a character with a red `!` makes the game claim that reward by itself.
 - The Piece list stays scrolled where it was left, and a long swipe can skip a row. General and band pieces always come first.
+- After the daily reset the game can show a gacha trailer and "TAP TO NEXT" notices before Home. The trailer ends by itself.
 - Every member card has its own piece, item `10000000 + card ID`. Snapshots only take copies of themselves.
 - Recognition can drop or cut off a digit in a count. Count the digits by their shapes first, and only accept a reading with that many.
 - A snapshot's `characterIds` lists everyone on it, including whole bands, so 25 characters are enough to filter by.
@@ -165,11 +170,13 @@ Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
 - The app closed the news box, read the player ID, the T.G.W card level, 25 character ranks and 49 of 50 bonds. The missing one was a lone 6. Its screenshot reads correctly after a fix.
 - A waiting reward raised one character from rank 25 to 26. The app now closes all three messages that follow: the reward, Rank Up, and the items the new rank gave.
 - It read all 77 members, but did not notice it was back at the first one, because the artwork behind the title moves after a card is opened from the list. The title's text now decides. In the saved screenshots every value matches the phone's, apart from three GEKISO levels that need the live scroll.
+- It read all 25 band items, and every level matches the screen.
 - Snapshots, the piece check and the fixed version as a whole have not been run on the tablet yet.
 
 Not tried yet:
 
 - importing the videos in Haneoka
+- pasting band items into Haneoka, and reading them on the phone
 - any other phone or tablet, or the Japan server
 - a phone with another screen shape than 20:9
 

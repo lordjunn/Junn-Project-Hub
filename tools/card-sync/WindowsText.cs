@@ -27,7 +27,10 @@ internal sealed class WindowsText : ITextReader
         {
             var boxes = line.Words.Select(word => word.BoundingRect).ToArray();
             double left = boxes.Min(box => box.Left), top = boxes.Min(box => box.Top);
-            return new TextLine(line.Text, left, top, boxes.Max(box => box.Right) - left, boxes.Max(box => box.Bottom) - top);
+            return new TextLine(line.Text, left, top, boxes.Max(box => box.Right) - left, boxes.Max(box => box.Bottom) - top)
+            {
+                Words = [.. line.Words.Select(word => new TextLine(word.Text, word.BoundingRect.X, word.BoundingRect.Y, word.BoundingRect.Width, word.BoundingRect.Height))]
+            };
         }).ToArray();
     }
 

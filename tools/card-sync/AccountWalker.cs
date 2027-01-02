@@ -21,7 +21,7 @@ internal interface IAccountScreens
     BondPage? Bond(ScreenImage image);
 }
 
-internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens, IGameScreens, IPieceScreens
+internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens, IGameScreens, IPieceScreens, IBandItemScreens
 {
     public const int MostRank = 50, MostTgw = 21;
     private static ScreenLayout At(ScreenImage image) => new(image.Width, image.Height);
@@ -48,6 +48,8 @@ internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens, IGa
 
     public bool IsNewsBox(ScreenImage image) => ScreenReader.Similar(reader.ReadWhite(image, At(image).NewsTitle, 2), "News") && reader.ReadPlain(image, At(image).NewsCloseText).Contains("Close", StringComparison.OrdinalIgnoreCase);
 
+    public bool IsNotice(ScreenImage image) => new byte[] { 205, 230, 180 }.Any(limit => ScreenReader.Similar(reader.ReadWhite(image, At(image).NoticeText, 2, limit), "TAP TO NEXT"));
+
     public bool IsMenu(ScreenImage image) => ScreenReader.Similar(reader.ReadPlain(image, At(image).MenuTitle), "Menu");
 
     /// <summary>Items is open on its Piece tab: the selected item is a member, band or universal piece.</summary>
@@ -58,6 +60,8 @@ internal sealed class AccountScreens(ScreenReader reader) : IAccountScreens, IGa
     public string? PlayerId(ScreenImage image) => reader.ReadPlayerId(image);
 
     public int? TgwRank(ScreenImage image) => reader.ReadRankOutOf(image, At(image).TgwRank, MostTgw);
+
+    public IReadOnlyList<BandItemReading> BandItems(ScreenImage image, IReadOnlyList<BandItem> known) => reader.ReadBandItems(image, known);
 
     public BondPage? Bond(ScreenImage image)
     {

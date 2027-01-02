@@ -21,6 +21,9 @@ internal sealed record Character(int Id, string Name, int Band = 0);
 
 internal sealed record Band(int Id, string Name);
 
+/// <summary>An instrument or similar, such as "Tomori's Mic". It raises the whole band a little with each level.</summary>
+internal sealed record BandItem(int Id, string Name, int Band, int Place, int MostLevel, int CharacterId = 0);
+
 internal sealed record Bond(int Id, int First, int Second)
 {
     public int PartnerOf(int character) => character == First ? Second : First;
@@ -37,6 +40,7 @@ internal sealed record Catalog(
     public IReadOnlyList<Character> Characters { get; init; } = [];
     public IReadOnlyList<Bond> Bonds { get; init; } = [];
     public IReadOnlyList<Band> Bands { get; init; } = [];
+    public IReadOnlyList<BandItem> BandItems { get; init; } = [];
 
     /// <summary>EXP at which each character rank and bond rank starts.</summary>
     public IReadOnlyDictionary<int, long> CharacterRankExp { get; init; } = new Dictionary<int, long>();
@@ -106,8 +110,14 @@ internal static class CatalogClient
             }
         }
 
+        var items = new List<BandItem>();
+        await foreach (var value in ReadAll(http, "band-items", server, cancel))
+        {
+            items.Add(ParseBandItem(value, characters));
+        }
+
         using var growth = JsonDocument.Parse(await http.GetStringAsync(Url("progression", server), cancel));
-        return ParseGrowth(growth.RootElement, cards) with { Characters = characters, Bands = bands, Bonds = bonds };
+        return ParseGrowth(growth.RootElement, cards) with { Characters = characters, Bands = bands, Bonds = bonds, BandItems = [.. items.OrderBy(item => item.Band).ThenBy(item => item.Place)] };
     }
 
     /// <summary>The public pictures of all general and band pieces.</summary>
@@ -121,6 +131,17 @@ internal static class CatalogClient
         }
 
         return icons;
+    }
+
+    /// <summary>The list of levels gives the highest one. The list of effects is longer, so it must not be used for that.</summary>
+    internal static BandItem ParseBandItem(JsonElement value, IReadOnlyList<Character> characters)
+    {
+        string name = English(value.GetProperty("name")), owner = name.Split("'s ")[0];
+        var band = value.GetProperty("bandId").GetInt32();
+        return new(
+            value.GetProperty("bandItemId").GetInt32(), name, band, value.GetProperty("displayOrder").GetInt32(),
+            value.GetProperty("levels").EnumerateArray().Max(level => Int(level, "level")),
+            characters.FirstOrDefault(character => character.Band == band && character.Name.Split(' ', '/').Contains(owner))?.Id ?? 0);
     }
 
     internal static CatalogCard ParseCard(CardKind kind, JsonElement value)

@@ -41,6 +41,7 @@ internal sealed class ScreenLayout(int width, int height)
     public (int X, int Y) HomeButton => LeftPoint(378, 67, Top);
     public (int X, int Y) BandMember => CentrePoint(1567, 363, Middle);
     public (int X, int Y) BandSnapshot => CentrePoint(2131, 363, Middle);
+    public (int X, int Y) BandEnhance => CentrePoint(1860, 1022, Middle);
     public (int X, int Y) BandCharacter => CentrePoint(1482, 1022, Middle);
     public (int X, int Y) ShopTgw => LeftPoint(293, 925, Middle);
     public (int X, int Y) FirstCard(CardKind kind)
@@ -52,6 +53,9 @@ internal sealed class ScreenLayout(int width, int height)
 
     public Area TitleText => Between(0.69, 1740, 925, 2230, 1015);
     public (int X, int Y) TitleStart => ((int)((TitleText.Left + TitleText.Right) / 2), (int)Y(970, Middle));
+    /// <summary>"TAP TO NEXT" below a full-screen notice, such as new songs after the daily reset.</summary>
+    public Area NoticeText => new(CentreX(1150), Y(1005, Bottom), CentreX(1620), Y(1155, Middle));
+    public (int X, int Y) NoticeNext => ((int)CentreX(1385), (int)((NoticeText.Top + NoticeText.Bottom) / 2));
     public Area NewsTitle => Centre(560, 35, 920, 100, Middle);
     public Area NewsCloseText => Centre(1230, 1055, 1540, 1130, Middle);
     public (int X, int Y) NewsClose => CentrePoint(1385, 1092, Middle);
@@ -117,6 +121,11 @@ internal sealed class ScreenLayout(int width, int height)
         return [.. rows.Select(row => row.OrderBy(cell => cell.X).ToArray())];
     }
 
+    // Band Upgrade. Its five columns are found by the word "Enhance" on their buttons, which are only looked at.
+    public Area EnhanceLabels => new(LeftX(480), Y(640, Middle), RightX(2660), Y(1150, Middle));
+    public Area ItemName((double X, double Y) label) => new(label.X - 150 * _scale, label.Y - 180 * _scale, label.X + 150 * _scale, label.Y - 96 * _scale);
+    public Area ItemLevel((double X, double Y) label) => new(label.X - 142 * _scale, label.Y - 240 * _scale, label.X - 40 * _scale, label.Y - 186 * _scale);
+
     // Account screens.
     public Area PlayerId => Between(0.385, 1050, 430, 1250, 490);
     public Area TgwRank => Centre(840, 115, 1120, 245, Middle);
@@ -178,6 +187,26 @@ internal sealed class ScreenLayout(int width, int height)
 
     /// <summary>Reads the red "!" badges on the upgrade buttons. The buttons themselves are never pressed.</summary>
     public IReadOnlyList<Upgrade> ReadUpgrades(CardKind kind, ScreenImage image) => [.. Badges(kind).Where(badge => IsBadge(image, badge.X, badge.Y)).Select(badge => badge.Kind)];
+
+    /// <summary>
+    /// Looks for the red "!" around the top right corner of an item's button. No item had one when this was written, so its
+    /// place is taken from the game's other buttons, with room around it.
+    /// </summary>
+    public bool HasEnhanceBadge(ScreenImage image, (double X, double Y) label)
+    {
+        for (var across = 90; across <= 150; across += 6)
+        {
+            for (var up = 40; up <= 90; up += 6)
+            {
+                if (IsBadge(image, (int)(label.X + across * _scale), (int)(label.Y - up * _scale)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The middle of the one blue button in an area. Null unless it has the size of the game's own OK button.</summary>
     public (int X, int Y)? BlueButton(ScreenImage image, Area area)

@@ -20,7 +20,8 @@ public class ReadingTests
         [new(2, 1, 40), new(2, 2, 50)])
     {
         CharacterRankExp = new Dictionary<int, long> { [1] = 0, [12] = 21 },
-        BondRankExp = new Dictionary<int, long> { [1] = 0, [9] = 130000 }
+        BondRankExp = new Dictionary<int, long> { [1] = 0, [9] = 130000 },
+        BandItems = [new(11, "Aoi's Triangle", 1, 1, 30, 1), new(12, "Hina's Kazoo", 1, 2, 30, 2), new(21, "Mio's Kazoo", 2, 1, 20)]
     };
 
     private static TextLine At(string text, double y, double x = 0, double height = 30) => new(text, x, y, 100, height);
@@ -222,6 +223,7 @@ public class ReadingTests
         var bonuses = new AccountBonuses { TgwRank = 4 };
         bonuses.CharacterRanks[7] = 12;
         bonuses.BondRanks[102] = 9;
+        bonuses.BandItems[11] = 16;
         var json = GameSave.Write("30000000001",
             [
                 new() { Kind = CardKind.Member, Index = 0, CardId = 1, Level = 60, Training = 3, Rank = 2, LiveSkill = 1, GekisoSkill = 4 },
@@ -237,6 +239,7 @@ public class ReadingTests
         Assert.Equal("""{"_masterId":1,"_exp":190000,"_rank":2}""", Flat(player.GetProperty("_supportCards")[0]));
         Assert.Equal("""{"_masterId":7,"_exp":21,"_rank":12}""", Flat(player.GetProperty("_characters")[0]));
         Assert.Equal("""{"_masterCharacterFriendshipId":102,"_exp":130000,"_rank":9}""", Flat(player.GetProperty("_characterFriendships")[0]));
+        Assert.Equal("""{"_masterId":11,"_level":16}""", Flat(Assert.Single(player.GetProperty("_bandItems").EnumerateArray())));
         Assert.Equal(4, player.GetProperty("playerModifiers").GetProperty("vipRank").GetInt32());
     }
 
@@ -250,6 +253,61 @@ public class ReadingTests
     }
 
     [Fact]
+    public void RefusesBandItemLevelsTheGameDoesNotHave()
+    {
+        var bonuses = new AccountBonuses { BandItems = { [11] = 31, [21] = 20, [99] = 1 } };
+        Assert.Equal(["Aoi's Triangle: the level must be 1 to 30.", "There is no band item 99."], GameSave.Problems("30000000001", [], bonuses, Cards));
+    }
+
+    [Fact]
+    public void TheHighestBandItemLevelComesFromItsLevelsNotItsEffects()
+    {
+        var value = JsonDocument.Parse("""{"bandItemId":11,"bandId":1,"displayOrder":3,"name":["","Aoi's Triangle"],"levels":[{"level":1},{"level":2}],"effects":[{"level":1},{"level":2},{"level":3}]}""").RootElement;
+        Assert.Equal(new BandItem(11, "Aoi's Triangle", 1, 3, 2, 7), CatalogClient.ParseBandItem(value, [new(6, "Aoi Sora", 2), new(7, "Velvet / Aoi Tanaka", 1)]));
+    }
+
+    [Theory]
+    [InlineData("Lv.16", 16)]
+    [InlineData("LV. 14", 14)]
+    [InlineData("LW15", 15)]
+    [InlineData("Lv,15", 15)]
+    [InlineData("Lv.7", 7)]
+    [InlineData("Lv.31", null)]
+    [InlineData("Lv.0", null)]
+    [InlineData("Lv.t4", null)]
+    [InlineData("14", null)]
+    [InlineData("", null)]
+    public void ALevelOnItsOwnIsRead(string text, int? level) => Assert.Equal(level, TextParsing.LevelOnly(text, 30));
+
+    [Theory]
+    [InlineData("Aoi's Triangle", 11)]
+    [InlineData("Hina's\nKazo0", 12)]
+    [InlineData("Mio's Kazoo", 21)]
+    [InlineData("Kazoo", null)]
+    [InlineData("", null)]
+    public void BandItemsAreFoundByName(string name, int? id) => Assert.Equal(id, ScreenReader.FindItem(name, Cards.BandItems)?.Id);
+
+    [Fact]
+    public void OnlyTextInsideItsOutlineIsKept()
+    {
+        // A white mark with a blue outline on a white background, as on the drum kits.
+        var pixels = new byte[20 * 20 * 4];
+        Array.Fill(pixels, (byte)255);
+        for (var y = 5; y < 15; y++)
+        {
+            for (var x = 5; x < 15; x++)
+            {
+                if (x is 5 or 14 || y is 5 or 14) (pixels[(y * 20 + x) * 4], pixels[(y * 20 + x) * 4 + 1], pixels[(y * 20 + x) * 4 + 2]) = (160, 40, 60);
+            }
+        }
+
+        var kept = new ScreenImage(20, 20, pixels).InsideOutline(new(0, 0, 20, 20));
+        Assert.Equal(0, kept.At(10, 10).R);
+        Assert.Equal(255, kept.At(2, 2).R);
+        Assert.Equal(215, kept.At(5, 10).R);
+    }
+
+    [Fact]
     public void LeavesOutWhatWasNotRead()
     {
         var json = GameSave.Write("50000000001", [new() { Kind = CardKind.Member, Index = 0, CardId = 1 }, new() { Kind = CardKind.Member, Index = 1, Skip = true }], new(), Cards, DateTimeOffset.UnixEpoch);
@@ -257,6 +315,7 @@ public class ReadingTests
         Assert.Equal("jp", root.GetProperty("server").GetString());
         Assert.Equal("""{"_masterId":1}""", Flat(Assert.Single(root.GetProperty("player").GetProperty("_memberCards").EnumerateArray())));
         Assert.False(root.GetProperty("player").TryGetProperty("playerModifiers", out _));
+        Assert.False(root.GetProperty("player").TryGetProperty("_bandItems", out _));
     }
 
     [Theory]
