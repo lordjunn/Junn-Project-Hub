@@ -5,230 +5,383 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Check your cards · Card Sync</title>
 <style>
-	:root { --bg: #17151d; --raised: #211e2a; --field: #16131c; --line: #393442; --edge: #665b87; --text: #f4f0fb; --muted: #c3bdce; --accent: #b8a8ff; --strong: #3f3567; --warn: #ffcf7a; --good: #9be0b0; color-scheme: dark; }
+	:root { --bg: #17151d; --raised: #211e2a; --field: #16131c; --line: #393442; --edge: #665b87; --text: #f4f0fb; --muted: #c3bdce; --accent: #b8a8ff; --strong: #3f3567; --hover: #51458a; --warn: #ffcf7a; --good: #9be0b0; color-scheme: dark; }
 	* { box-sizing: border-box; }
 	body { margin: 0; background: radial-gradient(ellipse at top, #29233b 0, var(--bg) 46rem) no-repeat var(--bg); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
-	main { max-width: 82rem; margin: 0 auto; padding: clamp(1rem, 3vw, 2rem) clamp(1rem, 3vw, 2rem) 8rem; }
+	main { max-width: 84rem; margin: 0 auto; padding: clamp(1rem, 3vw, 2rem) clamp(1rem, 3vw, 2rem) 8rem; }
 	h1 { margin: 0 0 .3rem; font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: -.02em; line-height: 1.15; }
 	h2 { margin: 0 0 .8rem; font-size: 1.15rem; }
-	p { margin: 0 0 .8rem; color: var(--muted); max-width: 46rem; }
-	input, select, button { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--edge); border-radius: .55rem; padding: .4rem .6rem; min-width: 0; }
-	button { cursor: pointer; background: transparent; } button:hover:not(:disabled) { background: #2d2840; } button:disabled { opacity: .45; cursor: default; }
-	button.main { background: var(--strong); font-weight: 650; } button.main:hover:not(:disabled) { background: #51458a; }
+	p { margin: 0; color: var(--muted); }
+	button, input { font: inherit; color: var(--text); }
+	button { cursor: pointer; background: transparent; border: 1px solid var(--edge); border-radius: .6rem; padding: .45rem .8rem; } button:hover:not(:disabled) { background: #2d2840; } button:disabled { opacity: .4; cursor: default; }
+	button.main { background: var(--strong); font-weight: 650; } button.main:hover:not(:disabled) { background: var(--hover); }
+	button.link { padding: 0 .2rem; border: 0; color: var(--accent); text-decoration: underline; }
+	input[type="text"], input[type="search"] { min-width: 0; background: var(--field); border: 1px solid var(--edge); border-radius: .6rem; padding: .45rem .65rem; }
 	:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-	label { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); align-content: end; }
-	label.line { display: flex; align-items: center; gap: .45rem; font-size: .85rem; }
-	.row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: end; }
+	.label { display: block; margin-bottom: .2rem; font-size: .8rem; color: var(--muted); } .hint { font-size: .76rem; color: var(--muted); }
 	.panel { padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: color-mix(in srgb, var(--raised) 94%, transparent); margin-bottom: 1rem; }
-	details > summary { cursor: pointer; font-weight: 600; } details[open] > summary { margin-bottom: .6rem; }
-	#tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.4rem 0 1rem; }
+	.row { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
+	#top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem 2rem; align-items: end; margin-bottom: 1.2rem; } #player { width: 10.5rem; letter-spacing: .03em; }
+	details > summary { cursor: pointer; font-weight: 600; } details[open] > summary { margin-bottom: .6rem; } details .row { margin: .7rem 0; align-items: center; }
+
+	#tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.2rem 0 1rem; }
 	#tabs button { border-radius: 999px; padding: .45rem 1rem; } #tabs button[aria-selected="true"] { background: var(--strong); border-color: var(--accent); font-weight: 650; }
-	.badge { margin-left: .35rem; padding: .05rem .5rem; border-radius: 999px; background: #0004; font-size: .8rem; } .badge.warn { background: var(--warn); color: #2b1f00; font-weight: 700; }
-	#filters input[type="search"] { width: 13rem; } #filters input[type="number"] { width: 4.6rem; } #filters select { max-width: 13rem; }
-	.pager { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .8rem 0; color: var(--muted); font-size: .92rem; } .pager span { margin-right: auto; }
-	#cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 1rem; }
-	.card { display: grid; align-content: start; border: 1px solid var(--line); border-radius: 1rem; background: var(--raised); overflow: hidden; }
-	.card.check { border-color: var(--warn); } .card.target { outline: 3px solid var(--accent); } .card.skipped .values, .card.skipped .shot { opacity: .35; }
+	#tabs .flag { margin-left: auto; border-color: var(--warn); color: var(--warn); } #tabs .flag[aria-selected="true"] { background: var(--warn); border-color: var(--warn); color: #2b1f00; }
+	.badge { margin-left: .4rem; padding: .05rem .5rem; border-radius: 999px; background: #0005; font-size: .8rem; }
+
+	.pick { display: flex; align-items: center; gap: .5rem; width: 100%; background: var(--field); text-align: left; padding: .45rem .65rem; } .pick::after { content: ""; flex: none; width: .5rem; height: .5rem; margin: -.25rem .15rem 0 auto; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); } .pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	#filters .pick { min-width: 7.5rem; max-width: 15rem; } #filters .set .pick { border-color: var(--accent); }
+	#menu { position: fixed; inset: auto; margin: 0; padding: 0 .4rem .4rem; width: max-content; max-width: min(26rem, 94vw); max-height: 22rem; overflow: auto; border: 1px solid var(--edge); border-radius: .8rem; background: #262233; color: var(--text); box-shadow: 0 1rem 2.5rem #000a; }
+	#menu .find { position: sticky; top: 0; z-index: 1; padding: .4rem 0; background: #262233; } #menu input { width: 100%; } #menu ul { margin: 0; padding: 0; list-style: none; } #menu ul:first-child { padding-top: .4rem; }
+	#menu li { display: flex; align-items: center; gap: .55rem; padding: .38rem .6rem; border-radius: .45rem; cursor: pointer; } #menu li:hover, #menu li:focus { background: var(--strong); outline: none; }
+	#menu li[aria-selected="true"] { color: var(--accent); font-weight: 650; } #menu[data-multi] li::before { content: ""; flex: none; width: 1.05rem; height: 1.05rem; border: 2px solid var(--edge); border-radius: .3rem; } #menu[data-multi] li[aria-selected="true"]::before { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px #262233; }
+
+	.step { display: grid; grid-template-columns: 1.9rem minmax(1.8rem, 1fr) 1.9rem; border: 1px solid var(--edge); border-radius: .6rem; background: var(--field); overflow: hidden; } .step:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+	.step button { padding: 0; border: 0; border-radius: 0; background: #2a2538; font-size: 1.15rem; line-height: 1; } .step button:hover:not(:disabled) { background: var(--hover); } .step input { width: 100%; padding: .4rem 0; border: 0; border-radius: 0; background: transparent; text-align: center; outline: none; }
+	.step.wide { width: 7.2rem; } .step.over { border-color: var(--warn); } .step.hit { animation: hit .35s; } @keyframes hit { 50% { border-color: var(--warn); background: #4a3b1c; } }
+	.tick { display: inline-flex; align-items: center; gap: .45rem; font-size: .85rem; color: var(--muted); cursor: pointer; } .tick input { appearance: none; width: 1.1rem; height: 1.1rem; margin: 0; border: 2px solid var(--edge); border-radius: .3rem; background: var(--field); cursor: pointer; } .tick input:checked { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--raised); }
+
+	#ready { align-items: center; gap: .5rem; margin-bottom: 1rem; } .ups { display: flex; flex-wrap: wrap; gap: .35rem; } .up { padding: .1rem .6rem; border: 1px solid var(--edge); border-radius: 999px; color: var(--muted); font-size: .8rem; } .up.first { border-color: var(--good); color: var(--good); } #ready .up { padding: .25rem .8rem; font-size: .88rem; } #ready .up[aria-pressed="true"] { background: var(--strong); color: var(--text); }
+	.pager { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .8rem 0; min-height: 2.6rem; color: var(--muted); font-size: .92rem; } .pager > span:first-child { margin-right: auto; }
+	#cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 1rem; scroll-margin-top: 1rem; }
+	.card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; border: 1px solid var(--line); border-radius: 1rem; background: var(--raised); overflow: hidden; } .card.check { border-color: var(--warn); } .card.target { outline: 3px solid var(--accent); } .card.skipped :is(.values, .shot) { opacity: .35; }
 	.shot { padding: 0; border: 0; border-radius: 0; display: block; background: #000; cursor: zoom-in; } .shot img { display: block; width: 100%; aspect-ratio: 2664 / 1200; object-fit: cover; }
-	.fields { display: grid; gap: .6rem; padding: .8rem; } .fields select { width: 100%; }
-	.head { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--muted); } .rarity { padding: .05rem .5rem; border-radius: .4rem; background: var(--strong); color: var(--text); font-weight: 700; font-size: .78rem; } .head .line { margin-left: auto; }
-	.values { display: grid; gap: .6rem; } .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.1rem, 1fr)); gap: .5rem; } .numbers input { width: 100%; }
-	.note { margin: 0; color: var(--warn); font-size: .88rem; }
-	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .45rem 1.2rem; } .grid label { grid-template-columns: 1fr 4.4rem; align-items: center; font-size: .9rem; } .grid label.empty { color: var(--warn); }
-	#bar { position: fixed; inset: auto 0 0; padding: .8rem clamp(1rem, 3vw, 2rem); border-top: 1px solid var(--line); background: var(--raised); }
-	#bar > div { max-width: 82rem; margin: 0 auto; display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
-	#message { max-height: 9rem; overflow: auto; flex: 1 1 22rem; font-size: .93rem; } #message ul { margin: 0; padding-left: 1.1rem; } #message button { padding: 0 .3rem; border: 0; color: var(--accent); text-decoration: underline; } .good { color: var(--good); } .bad { color: var(--warn); }
+	.fields, .values { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; } .fields { padding: .8rem; } .numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+	.head { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--muted); } .head .tick { margin-left: auto; } .rarity { padding: .05rem .5rem; border-radius: .4rem; background: var(--strong); color: var(--text); font-weight: 700; font-size: .78rem; }
+	.note { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .7rem; color: var(--warn); font-size: .88rem; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .5rem 1.6rem; } .rank { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: center; gap: .6rem; font-size: .92rem; } .rank.empty > :first-child { color: var(--warn); }
+	#bar { position: fixed; inset: auto 0 0; padding: .8rem clamp(1rem, 3vw, 2rem); border-top: 1px solid var(--line); background: var(--raised); } #bar > div { max-width: 84rem; margin: 0 auto; display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
+	#message { max-height: 9rem; overflow: auto; flex: 1 1 22rem; font-size: .93rem; } #message ul { margin: 0; padding-left: 1.1rem; } .good { color: var(--good); } .bad { color: var(--warn); }
 	#big { max-width: 96vw; max-height: 94vh; padding: 0; border: 1px solid var(--edge); border-radius: .8rem; background: #000; } #big::backdrop { background: #000c; } #big img { display: block; max-width: 95vw; max-height: 92vh; cursor: zoom-out; }
-	.none { padding: 2rem; text-align: center; color: var(--muted); }
-	[hidden] { display: none !important; }
+	.none { padding: 2rem; text-align: center; } [hidden] { display: none !important; }
+	@media (max-width: 48rem) { #top { grid-template-columns: 1fr; } #tabs .flag { margin-left: 0; } #filters > *, #filters .pick { max-width: none; flex: 1 1 9rem; } }
+	@media (prefers-reduced-motion: reduce) { .step.hit { animation: none; } }
 </style>
 </head>
 <body>
 <main>
-	<h1>Check your cards</h1>
-	<p>Compare each picture with its values and fix anything wrong. An empty box is left out of the file. This page runs on your PC only.</p>
-	<div class="panel row">
-		<label>Player ID (11 digits)<input id="player" inputmode="numeric" maxlength="11" autocomplete="off"></label>
-		<label>T.G.W card level<input id="tgw" type="number" min="1" max="21"></label>
+	<div id="top">
+		<div>
+			<h1>Check your cards</h1>
+			<p>Compare each picture with its values and fix anything wrong. An empty box is left out of the file. This page runs on your PC only.</p>
+		</div>
+		<div class="row">
+			<label><span class="label" id="player-label">Player ID</span><input id="player" type="text" inputmode="numeric" maxlength="11" autocomplete="off"></label>
+			<div id="tgw"></div>
+		</div>
 	</div>
 	<details class="panel">
 		<summary>Compare with an older export</summary>
 		<p>Choose an account JSON to see which cards this run missed or added. The file is only compared, not saved.</p>
-		<input id="old" type="file" accept=".json,application/json" aria-label="Older account JSON">
+		<div class="row"><button type="button" id="old-button">Choose a file</button><span id="old-name" class="hint">No file chosen</span><input id="old" type="file" accept=".json,application/json" hidden></div>
 		<div id="compare" role="status"></div>
 	</details>
 
 	<div id="tabs" role="tablist" aria-label="What to check"></div>
 
 	<section id="card-view" role="tabpanel">
-		<form id="filters" class="panel row">
-			<label>Search<input id="f-text" type="search" placeholder="Title, name or number"></label>
-			<label>Character or band<select id="f-name"></select></label>
-			<label>Rarity<select id="f-rarity"></select></label>
-			<label>Level from<input id="f-low" type="number" min="1" max="90"></label>
-			<label>to<input id="f-high" type="number" min="1" max="90"></label>
-			<label><span id="f-rank-label">Awakening</span><select id="f-rank"></select></label>
-			<label>Show<select id="f-show"><option value="">All cards</option><option value="check">To check</option><option value="changed">Changed by me</option><option value="skip">Left out</option></select></label>
-			<label>Order<select id="f-order"><option value="">As in the game</option><option value="name">Name</option><option value="high">Highest level</option><option value="low">Lowest level</option></select></label>
-			<button type="reset">Clear filters</button>
-		</form>
-		<div class="pager" data-pager></div>
+		<div id="ready" class="row" role="group" aria-label="Ready to upgrade in the game"></div>
+		<div id="filters" class="panel row"></div>
+		<div class="pager" data-pager="top"></div>
 		<div id="cards"></div>
-		<div class="pager" data-pager></div>
+		<div class="pager" data-pager="bottom"></div>
 	</section>
-
 	<section id="rank-view" role="tabpanel" hidden>
 		<div class="panel"><h2>Character ranks</h2><div id="ranks" class="grid"></div></div>
 		<div class="panel" id="bond-panel"><h2>Bond ranks</h2><div id="bonds" class="grid"></div></div>
 	</section>
 </main>
 <div id="bar"><div><button id="save" class="main">Save JSON</button><button id="copy" hidden>Copy JSON</button><div id="message" role="status"></div></div></div>
+<div id="menu" popover="auto"></div>
 <dialog id="big" aria-label="Full screenshot"><img alt=""></dialog>
 <script>
 const key = new URLSearchParams(location.search).get('key');
 const at = (path, query = {}) => path + '?' + new URLSearchParams({ key, ...query });
 const $ = (id) => document.getElementById(id);
 const make = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
-const number = (input) => (input.value.trim() === '' ? null : Number(input.value));
 const fold = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const KINDS = ['Member', 'Snapshot'], PER_PAGE = 12;
+const KINDS = ['Member', 'Snapshot'], PER_PAGE = 12, MEMBER = 0;
 const RARITY = { 2: 'R', 3: 'SR', 4: 'SSR', 10: 'EX', 20: 'BD' };
+// In the order of the app's Upgrade list.
+const UPGRADES = [['Awaken', 'can be awakened'], ['Limit break', 'can be limit broken'], ['Level up', 'can be levelled up'], ['General pieces?', 'is marked for awakening, but your general and band pieces alone could explain it']];
 const VALUES = ['cardId', 'level', 'training', 'rank', 'liveSkill', 'gekisoSkill', 'skip'];
 
-let data, items = [], tab = null, page = 0, shown = [], target = null, savedJson = '', rankInputs = [], bondInputs = [];
-const byId = [new Map(), new Map()];
+let data, items = [], tab = 'all', page = 0, shown = [], target = null, savedJson = '', saved = true;
+const byId = [new Map(), new Map()], ranksById = new Map(), bondsById = new Map();
+let tgwLevel = null, placeMenu = () => {};
+const filters = { text: '', names: new Set(), rarity: new Set(), rank: new Set(), upgrade: new Set(), low: null, high: null, show: '', order: '' };
 const cardOf = (item) => byId[item.kind].get(item.cardId);
-const label = (item) => `${KINDS[item.kind]} ${item.index + 1}`;
+const title = (item) => `${KINDS[item.kind]} ${item.index + 1}`;
 const changed = (item) => VALUES.some((name) => item[name] !== item.start[name]);
+const needsCheck = (item) => item.notes.length > 0 && !item.checked;
+const edited = () => { saved = false; };
 
-function options(select, entries) { select.replaceChildren(...entries.map(([value, textContent]) => make('option', { value, textContent }))); }
-
-function numberBox(item, name, text, max) {
-	const input = make('input', { type: 'number', min: 1, max, value: item[name] ?? '' });
-	input.addEventListener('input', () => { item[name] = number(input); });
-	return make('label', {}, text, input);
+/** The highest level a card can have: from its training or limit break, or the card's own maximum when that is empty. */
+function levelLimit(item) {
+	const card = cardOf(item);
+	if (!card) return 90;
+	const member = item.kind === MEMBER, stage = member ? item.training : item.rank;
+	const caps = (member ? data.memberCaps : data.snapshotCaps).filter((row) => row.key === (member ? card.rarity : card.rankGroup));
+	return caps.find((row) => row.stage === stage)?.cap ?? Math.max(...caps.map((row) => row.cap), 1);
 }
 
+/** One menu is shared by every dropdown, so 99 cards are only listed while a menu is open. */
+function dropdown({ label, options, get, set, multi = false, search = false, all = 'All', hideLabel = false }) {
+	const text = make('span'), button = make('button', { type: 'button', className: 'pick', ariaHasPopup: 'listbox', ariaExpanded: 'false' }, text);
+	const node = make('div', {}, ...(hideLabel ? [] : [make('span', { className: 'label', textContent: label })]), button);
+	const chosen = (value) => (multi ? get().has(value) : get() === value);
+	const show = () => {
+		const names = options().filter(([value]) => value !== '' && chosen(value)).map(([, name]) => name);
+		text.textContent = !names.length ? options().find(([value]) => value === '' && chosen(''))?.[1] ?? all : names.length > 2 ? `${names.length} chosen` : names.join(', ');
+		button.ariaLabel = `${label}: ${text.textContent}`;
+		node.classList.toggle('set', names.length > 0);
+	};
+	button.addEventListener('click', () => {
+		const menu = $('menu'), list = make('ul', { role: 'listbox', ariaLabel: label, ariaMultiSelectable: String(multi) }), entries = options();
+		const find = make('input', { type: 'search', placeholder: 'Type to search', ariaLabel: `Search ${label}` });
+		const draw = () => {
+			const words = fold(find.value).split(/\s+/).filter(Boolean);
+			list.replaceChildren(...entries.filter(([, name]) => words.every((word) => fold(name).includes(word))).map(([value, name]) => {
+				const line = make('li', { role: 'option', tabIndex: -1, textContent: name, ariaSelected: String(chosen(value)) });
+				line.addEventListener('click', () => {
+					if (!multi) { set(value); menu.hidePopover(); button.focus(); } else { const next = new Set(get()); next.has(value) ? next.delete(value) : next.add(value); set(next); line.ariaSelected = String(next.has(value)); }
+					show();
+				});
+				return line;
+			}));
+		};
+		find.addEventListener('input', draw);
+		draw();
+		menu.replaceChildren(...(search ? [make('div', { className: 'find' }, find)] : []), list);
+		multi ? menu.dataset.multi = '' : delete menu.dataset.multi;
+		menu.onkeydown = (event) => {
+			const lines = [...list.children], here = lines.indexOf(document.activeElement), move = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: lines.length - 1 }[event.key];
+			if (move !== undefined && !(document.activeElement === find && (event.key === 'Home' || event.key === 'End'))) { event.preventDefault(); move < 0 && search ? find.focus() : lines[Math.min(Math.max(move, 0), lines.length - 1)]?.focus(); }
+			if ((event.key === 'Enter' || (event.key === ' ' && document.activeElement !== find)) && lines.length) { event.preventDefault(); (here < 0 ? lines[0] : lines[here]).click(); }
+			if (event.key === 'Tab') menu.hidePopover();
+		};
+		menu.ontoggle = (event) => { button.ariaExpanded = String(event.newState === 'open'); };
+		menu.showPopover();
+		// Filtering changes the page's length, so the menu follows its button instead of closing.
+		placeMenu = () => {
+			const box = button.getBoundingClientRect();
+			if (!button.isConnected || box.bottom < 0 || box.top > innerHeight) { menu.hidePopover(); return; }
+			menu.style.minWidth = `${box.width}px`;
+			const size = menu.getBoundingClientRect(), below = innerHeight - box.bottom - 12;
+			menu.style.left = `${Math.max(8, Math.min(box.left, document.documentElement.clientWidth - size.width - 8))}px`;
+			menu.style.top = `${below < size.height && box.top > below ? Math.max(8, box.top - size.height - 4) : box.bottom + 4}px`;
+		};
+		placeMenu();
+		const first = list.querySelector('[aria-selected="true"]') ?? list.firstElementChild;
+		search ? find.focus() : first?.focus();
+		first?.scrollIntoView({ block: 'nearest' });
+	});
+	show();
+	return { node, show };
+}
+
+/** A number box with its own buttons. It cannot go past its limit, whether typed, clicked or stepped with the arrow keys. */
+function stepper({ label, get, set, max, hint, by = 1, wide = false, hideLabel = false }) {
+	const input = make('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', ariaLabel: label });
+	const less = make('button', { type: 'button', textContent: '−', tabIndex: -1, ariaLabel: `Lower ${label}` }), more = make('button', { type: 'button', textContent: '+', tabIndex: -1, ariaLabel: `Raise ${label}` });
+	const box = make('div', { className: 'step' + (wide ? ' wide' : '') }, less, input, more), note = make('span', { className: 'hint' });
+	const node = make('div', {}, ...(hideLabel ? [] : [make('span', { className: 'label', textContent: label })]), box, ...(hint ? [note] : []));
+	const show = () => {
+		const value = get();
+		if (document.activeElement !== input || input.value !== String(value ?? '')) input.value = value ?? '';
+		less.disabled = value === null || value <= 1; more.disabled = value !== null && value >= max();
+		box.classList.toggle('over', value !== null && value > max());
+		if (hint) note.textContent = hint();
+	};
+	const change = (value) => {
+		if (value !== null && value > max()) { value = max(); box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); }
+		set(value !== null && value < 1 ? 1 : value); show();
+	};
+	input.addEventListener('input', () => { const digits = input.value.replace(/\D/g, ''); if (digits === '0') { input.value = ''; return; } change(digits === '' ? null : Number(digits)); });
+	input.addEventListener('keydown', (event) => { const move = { ArrowUp: by, ArrowDown: -by, PageUp: 10, PageDown: -10 }[event.key]; if (move) { event.preventDefault(); change(Math.max(1, (get() ?? 0) + move)); } });
+	less.addEventListener('click', () => change((get() ?? 1 + by) - by)); more.addEventListener('click', () => change((get() ?? 0) + by));
+	show();
+	return { node, show };
+}
+
+function tick(text, get, set) { const input = make('input', { type: 'checkbox', checked: get() }); input.addEventListener('change', () => set(input.checked)); return make('label', { className: 'tick' }, input, text); }
+
 function drawCard(item) {
-	const member = item.kind === 0;
-	const picker = make('select', { ariaLabel: `Card for ${label(item)}` });
-	options(picker, [['', 'Choose a card'], ...data.cards.filter((card) => card.kind === item.kind).sort((a, b) => a.name.localeCompare(b.name) || a.title.localeCompare(b.title)).map((card) => [card.id, `${card.name} · ${card.title}`])]);
-	picker.value = item.cardId ?? '';
-	const rarity = make('span', { className: 'rarity' });
-	const showRarity = () => { const card = cardOf(item); rarity.textContent = card ? RARITY[card.rarity] ?? '' : '?'; };
-	picker.addEventListener('change', () => { item.cardId = picker.value === '' ? null : Number(picker.value); showRarity(); });
-	showRarity();
-	const skip = make('input', { type: 'checkbox', checked: item.skip });
+	const member = item.kind === MEMBER, rarity = make('span', { className: 'rarity' }), parts = [];
+	const update = () => { rarity.textContent = RARITY[cardOf(item)?.rarity] ?? '?'; parts.forEach((part) => part.show()); };
+	const value = (name, label, more = {}) => { const part = stepper({ label, get: () => item[name], set: (next) => { item[name] = next; edited(); update(); }, max: () => 5, ...more }); parts.push(part); return part.node; };
+	const picker = dropdown({ label: `Card for ${title(item)}`, hideLabel: true, search: true, all: 'Choose a card', get: () => item.cardId, set: (next) => { item.cardId = next; edited(); update(); },
+		options: () => data.cards.filter((card) => card.kind === item.kind).sort((a, b) => a.name.localeCompare(b.name) || a.title.localeCompare(b.title)).map((card) => [card.id, `${card.name} · ${card.title}`]) });
+	const level = value('level', 'Level', { max: () => levelLimit(item), hint: () => (item.level > levelLimit(item) ? `Too high: limit ${levelLimit(item)}` : `up to ${levelLimit(item)}`) });
 	const source = at('/image', { kind: KINDS[item.kind], index: item.index });
-	const shot = make('button', { type: 'button', className: 'shot', ariaLabel: `Enlarge the screenshot of ${label(item)}` }, make('img', { loading: 'lazy', src: source, alt: '' }));
+	const shot = make('button', { type: 'button', className: 'shot', ariaLabel: `Enlarge the screenshot of ${title(item)}` }, make('img', { loading: 'lazy', src: source, alt: '' }));
 	shot.addEventListener('click', () => { $('big').firstElementChild.src = source; $('big').showModal(); });
-	const node = make('article', { className: 'card' + (item.notes.length ? ' check' : '') + (item === target ? ' target' : '') }, shot,
-		make('div', { className: 'fields' },
-			make('div', { className: 'head' }, rarity, label(item), make('label', { className: 'line' }, skip, 'Leave out')),
-			make('div', { className: 'values' }, picker,
-				make('div', { className: 'numbers' }, numberBox(item, 'level', 'Level', 90), ...(member ? [numberBox(item, 'training', 'Training', 5)] : []), numberBox(item, 'rank', member ? 'Awaken' : 'Limit break', 5), ...(member ? [numberBox(item, 'liveSkill', 'LIVE', 5), numberBox(item, 'gekisoSkill', 'GEKISO', 5)] : []))),
-			...item.notes.map((text) => make('p', { className: 'note', textContent: text }))));
+	const node = make('article', { className: 'card' + (needsCheck(item) ? ' check' : '') + (item === target ? ' target' : '') });
 	const dim = () => node.classList.toggle('skipped', item.skip);
-	skip.addEventListener('change', () => { item.skip = skip.checked; dim(); });
-	dim();
+	const fields = make('div', { className: 'fields' },
+		make('div', { className: 'head' }, rarity, title(item), tick('Leave out', () => item.skip, (next) => { item.skip = next; edited(); dim(); })),
+		make('div', { className: 'values' }, picker.node,
+			make('div', { className: 'numbers' }, level, ...(member ? [value('training', 'Training')] : []), value('rank', member ? 'Awakening' : 'Limit break'), ...(member ? [value('liveSkill', 'LIVE skill'), value('gekisoSkill', 'GEKISO skill')] : []))));
+	if (item.upgrades.length) fields.append(make('div', { className: 'ups' }, ...item.upgrades.map((upgrade) => make('span', { className: 'up' + (upgrade < 2 ? ' first' : ''), textContent: UPGRADES[upgrade][0] + (upgrade === 3 && item.neededPieces ? ` ${item.otherPieces}, needs ${item.neededPieces}` : ''), title: `In the game this card ${UPGRADES[upgrade][1]}` }))));
+	if (needsCheck(item)) {
+		const fine = make('button', { type: 'button', className: 'link', textContent: 'Looks right' });
+		fine.addEventListener('click', () => { item.checked = true; drawTabs(); if (tab === 'check') { filter(); draw(); } else { note.remove(); node.classList.remove('check'); } });
+		const note = make('div', { className: 'note' }, item.notes.join(' '), fine);
+		fields.append(note);
+	}
+	node.append(shot, fields); dim(); update();
 	return node;
 }
 
+const inTab = (item) => tab === 'all' || (tab === 'check' ? needsCheck(item) : String(item.kind) === tab);
+
 function filter() {
-	const words = fold($('f-text').value).split(/\s+/).filter(Boolean), low = number($('f-low')), high = number($('f-high'));
-	const name = $('f-name').value, rarity = $('f-rarity').value, rank = $('f-rank').value, show = $('f-show').value, order = $('f-order').value;
+	const words = fold(filters.text).split(/\s+/).filter(Boolean), level = (item) => item.level ?? 0;
 	shown = items.filter((item) => {
-		const card = cardOf(item);
-		const text = fold(`${label(item)} ${card?.title ?? ''} ${card?.name ?? ''}`);
-		return item.kind === tab && words.every((word) => text.includes(word)) && (!name || card?.name === name) && (!rarity || String(card?.rarity) === rarity) &&
-			(low === null || (item.level ?? 0) >= low) && (high === null || (item.level !== null && item.level <= high)) && (!rank || String(item.rank) === rank) &&
-			(!show || (show === 'check' ? item.notes.length > 0 : show === 'skip' ? item.skip : changed(item)));
+		const card = cardOf(item), text = fold(`${title(item)} ${card?.title ?? ''} ${card?.name ?? ''}`);
+		return inTab(item) && words.every((word) => text.includes(word)) && (!filters.names.size || filters.names.has(card?.name)) && (!filters.rarity.size || filters.rarity.has(card?.rarity)) &&
+			(!filters.rank.size || filters.rank.has(item.rank)) && (!filters.upgrade.size || item.upgrades.some((upgrade) => filters.upgrade.has(upgrade))) && (filters.low === null || level(item) >= filters.low) && (filters.high === null || (item.level !== null && item.level <= filters.high)) &&
+			(!filters.show || (filters.show === 'skip' ? item.skip : changed(item)));
 	});
-	const level = (item) => item.level ?? 0;
-	if (order === 'name') shown.sort((a, b) => (cardOf(a)?.name ?? '').localeCompare(cardOf(b)?.name ?? '') || a.index - b.index);
-	if (order === 'high') shown.sort((a, b) => level(b) - level(a) || a.index - b.index);
-	if (order === 'low') shown.sort((a, b) => level(a) - level(b) || a.index - b.index);
+	const inGame = (a, b) => a.kind - b.kind || a.index - b.index;
+	if (filters.order === 'name') shown.sort((a, b) => (cardOf(a)?.name ?? '').localeCompare(cardOf(b)?.name ?? '') || inGame(a, b));
+	if (filters.order === 'high') shown.sort((a, b) => level(b) - level(a) || inGame(a, b));
+	if (filters.order === 'low') shown.sort((a, b) => level(a) - level(b) || inGame(a, b));
 }
 
+const pages = () => Math.max(1, Math.ceil(shown.length / PER_PAGE));
+function turn(by) { const next = Math.min(Math.max(0, page + by), pages() - 1); if (next === page) return false; page = next; target = null; draw(); return true; }
+
 function draw() {
-	const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
-	page = Math.min(Math.max(0, page), pages - 1);
-	const from = page * PER_PAGE, here = shown.slice(from, from + PER_PAGE), all = items.filter((item) => item.kind === tab).length;
+	page = Math.min(Math.max(0, page), pages() - 1);
+	const from = page * PER_PAGE, here = shown.slice(from, from + PER_PAGE), all = items.filter(inTab).length;
 	$('cards').replaceChildren(...(here.length ? here.map(drawCard) : [make('p', { className: 'none', textContent: 'No cards match these filters.' })]));
 	for (const pager of document.querySelectorAll('[data-pager]')) {
-		const go = (text, to, off) => { const button = make('button', { type: 'button', textContent: text, disabled: off }); button.addEventListener('click', () => { page = to; draw(); $('filters').scrollIntoView({ block: 'start' }); }); return button; };
+		const bottom = pager.dataset.pager === 'bottom';
+		const go = (text, by, off) => {
+			const button = make('button', { type: 'button', textContent: text, disabled: off });
+			button.addEventListener('click', () => {
+				turn(by);
+				const again = [...pager.querySelectorAll('button')]; (again[by < 0 ? 0 : 1]?.disabled ? again[by < 0 ? 1 : 0] : again[by < 0 ? 0 : 1])?.focus({ preventScroll: true });
+				if (bottom) $('cards').scrollIntoView({ block: 'start' });
+			});
+			return button;
+		};
 		pager.replaceChildren(make('span', { textContent: here.length ? `${from + 1} to ${from + here.length} of ${shown.length}${shown.length < all ? ` (${all} in total)` : ''}` : '' }),
-			...(pages > 1 ? [go('Previous', page - 1, page === 0), `Page ${page + 1} of ${pages}`, go('Next', page + 1, page === pages - 1)] : []));
+			...(pages() > 1 ? [go('Previous', -1, page === 0), make('span', { textContent: `Page ${page + 1} of ${pages()}` }), go('Next', 1, page === pages() - 1)] : []));
 	}
 }
 
 function refresh() { target = null; page = 0; filter(); draw(); }
+function clearFilters() { Object.assign(filters, { text: '', names: new Set(), rarity: new Set(), rank: new Set(), upgrade: new Set(), low: null, high: null, show: '', order: '' }); }
+
+function drawFilters() {
+	const cards = items.filter(inTab).map(cardOf).filter(Boolean), one = (name) => ({ get: () => filters[name], set: (next) => { filters[name] = next; refresh(); } });
+	const text = make('input', { type: 'search', placeholder: 'Title, name or number', value: filters.text });
+	text.addEventListener('input', () => { filters.text = text.value; refresh(); });
+	const level = (name, label) => stepper({ label, wide: true, by: 10, max: () => 90, ...one(name) }).node;
+	const clear = make('button', { type: 'button', textContent: 'Clear filters' });
+	clear.addEventListener('click', () => { clearFilters(); drawFilters(); drawReady(); refresh(); });
+	$('filters').replaceChildren(make('label', {}, make('span', { className: 'label', textContent: 'Search' }), text),
+		dropdown({ label: tab === '0' ? 'Character' : 'Character or band', multi: true, search: true, options: () => [...new Set(cards.map((card) => card.name))].sort((a, b) => a.localeCompare(b)).map((name) => [name, name]), ...one('names') }).node,
+		dropdown({ label: 'Rarity', multi: true, options: () => [...new Set(cards.map((card) => card.rarity))].sort((a, b) => a - b).map((rarity) => [rarity, RARITY[rarity] ?? `Rarity ${rarity}`]), ...one('rarity') }).node,
+		level('low', 'Level from'), level('high', 'Level to'),
+		dropdown({ label: tab === '0' ? 'Awakening' : tab === '1' ? 'Limit break' : 'Awakening or limit break', multi: true, options: () => [1, 2, 3, 4, 5].map((rank) => [rank, String(rank)]), ...one('rank') }).node,
+		dropdown({ label: 'Show', options: () => [['', 'All cards'], ['changed', 'Changed by me'], ['skip', 'Left out']], ...one('show') }).node,
+		dropdown({ label: 'Order', options: () => [['', 'As in the game'], ['name', 'Name'], ['high', 'Highest level'], ['low', 'Lowest level']], ...one('order') }).node,
+		clear);
+}
+
+/** Shortcuts to the cards the game marks as ready to upgrade. */
+function drawReady() {
+	const counts = UPGRADES.map(([name], upgrade) => [upgrade, name, items.filter((item) => inTab(item) && item.upgrades.includes(upgrade)).length]).filter(([, , count]) => count);
+	$('ready').hidden = !counts.length;
+	$('ready').replaceChildren(make('span', { className: 'hint', textContent: 'Ready in the game:' }), ...counts.map(([upgrade, name, count]) => {
+		const button = make('button', { type: 'button', className: 'up' + (upgrade < 2 ? ' first' : ''), ariaPressed: String(filters.upgrade.has(upgrade)), title: `Show only these cards` }, `${name} ${count}`);
+		button.addEventListener('click', () => { const next = new Set(filters.upgrade); next.has(upgrade) ? next.delete(upgrade) : next.add(upgrade); filters.upgrade = next; refresh(); drawReady(); [...$('ready').querySelectorAll('button')].find((other) => other.textContent.startsWith(name))?.focus({ preventScroll: true }); });
+		return button;
+	}));
+}
+
+function drawTabs() {
+	const count = (test) => items.filter(test).length, members = count((item) => item.kind === MEMBER), snapshots = items.length - members, check = count(needsCheck);
+	const tabs = [['all', 'All cards', items.length, members > 0 && snapshots > 0], ['0', 'Members', members, members > 0], ['1', 'Snapshots', snapshots, snapshots > 0], ['ranks', 'Ranks and bonds', null, true], ['check', 'To check', check, check > 0]].filter(([, , , show]) => show);
+	if (!tabs.some(([name]) => name === tab)) { tab = tabs[0][0]; queueMicrotask(() => open(tab)); }
+	$('tabs').replaceChildren(...tabs.map(([name, text, number]) => {
+		const button = make('button', { type: 'button', role: 'tab', value: name, className: name === 'check' ? 'flag' : '', ariaSelected: String(name === tab), tabIndex: name === tab ? 0 : -1 }, text, ...(number === null ? [] : [make('span', { className: 'badge', textContent: number })]));
+		button.addEventListener('click', () => open(name));
+		return button;
+	}));
+}
 
 function open(next) {
-	tab = next;
-	for (const button of $('tabs').children) button.ariaSelected = String(button.value === String(tab));
-	$('card-view').hidden = tab === 2; $('rank-view').hidden = tab !== 2;
-	if (tab === 2) return;
-	const mine = items.filter((item) => item.kind === tab), cards = mine.map(cardOf).filter(Boolean);
-	options($('f-name'), [['', 'All'], ...[...new Set(cards.map((card) => card.name))].sort((a, b) => a.localeCompare(b)).map((name) => [name, name])]);
-	options($('f-rarity'), [['', 'All'], ...[...new Set(cards.map((card) => card.rarity))].sort((a, b) => a - b).map((rarity) => [rarity, RARITY[rarity] ?? `Rarity ${rarity}`])]);
-	options($('f-rank'), [['', 'All'], ...[1, 2, 3, 4, 5].map((rank) => [rank, rank])]);
-	$('f-rank-label').textContent = tab === 0 ? 'Awakening' : 'Limit break';
-	refresh();
+	tab = next; clearFilters(); drawTabs();
+	$('card-view').hidden = tab === 'ranks'; $('rank-view').hidden = tab !== 'ranks';
+	if (tab !== 'ranks') { drawFilters(); drawReady(); refresh(); }
 }
 
 function goTo(kind, index) {
-	$('filters').reset(); open(kind);
+	open(String(kind));
 	target = items.find((item) => item.kind === kind && item.index === index);
 	page = Math.floor(shown.indexOf(target) / PER_PAGE); draw();
 	document.querySelector('.target')?.scrollIntoView({ block: 'center' });
 }
 
-function ranks(holder, entries, values, list) {
-	for (const [id, text] of entries) {
-		const input = make('input', { type: 'number', min: 1, max: 50, value: values[id] ?? '' }), row = make('label', {}, text, input);
-		const mark = () => row.classList.toggle('empty', input.value === '');
-		input.addEventListener('input', mark); mark();
-		list.push([id, input]); $(holder).append(row);
+function drawRanks(holder, entries, values, store) {
+	for (const [id, name] of entries) {
+		store.set(id, values[id] ?? null);
+		const row = make('div', { className: 'rank' }, make('span', { textContent: name })), mark = () => row.classList.toggle('empty', store.get(id) === null);
+		row.append(stepper({ label: name, hideLabel: true, max: () => 50, get: () => store.get(id), set: (next) => { store.set(id, next); edited(); mark(); } }).node);
+		mark(); $(holder).append(row);
 	}
 }
 
-const filled = (list) => Object.fromEntries(list.filter(([, input]) => number(input) !== null).map(([id, input]) => [id, number(input)]));
+const filled = (store) => Object.fromEntries([...store].filter(([, value]) => value !== null));
 function say(good, ...content) { $('message').className = good ? 'good' : 'bad'; $('message').replaceChildren(...content); }
 
 async function load() {
 	data = await (await fetch(at('/data'))).json();
 	for (const card of data.cards) byId[card.kind].set(card.id, card);
-	items = data.readings.map((reading) => ({ ...reading, start: Object.fromEntries(VALUES.map((name) => [name, reading[name]])) }));
-	$('tgw').value = data.bonuses.tgwRank ?? '';
-	const people = Object.fromEntries(data.characters.map((person) => [person.id, person.name])), pairs = data.bonds.slice().sort((a, b) => a.id - b.id);
+	items = data.readings.map((reading) => ({ ...reading, checked: false, start: Object.fromEntries(VALUES.map((name) => [name, reading[name]])) })).sort((a, b) => a.kind - b.kind || a.index - b.index);
+	$('player').value = data.bonuses.playerId ?? '';
+	$('player-label').textContent = data.bonuses.playerId ? 'Player ID (read from your phone)' : 'Player ID (11 digits)';
+	tgwLevel = data.bonuses.tgwRank ?? null;
+	$('tgw').append(stepper({ label: 'T.G.W card level', wide: true, max: () => 21, get: () => tgwLevel, set: (next) => { tgwLevel = next; edited(); } }).node);
+	const short = (name) => name.split(' / ').pop(), people = new Map(data.characters.map((person) => [person.id, short(person.name)])), pairs = data.bonds.slice().sort((a, b) => a.id - b.id);
 	const playable = new Set(pairs.flatMap((bond) => [bond.first, bond.second])), hasBonds = Object.keys(data.bonuses.bondRanks).length > 0;
-	ranks('ranks', data.characters.filter((person) => playable.has(person.id)).sort((a, b) => a.id - b.id).map((person) => [person.id, person.name]), data.bonuses.characterRanks, rankInputs);
-	if (hasBonds) ranks('bonds', pairs.map((bond) => [bond.id, `${people[bond.first]} & ${people[bond.second]}`]), data.bonuses.bondRanks, bondInputs);
+	drawRanks('ranks', data.characters.filter((person) => playable.has(person.id)).sort((a, b) => a.id - b.id).map((person) => [person.id, short(person.name)]), data.bonuses.characterRanks, ranksById);
+	if (hasBonds) drawRanks('bonds', pairs.map((bond) => [bond.id, `${people.get(bond.first)} & ${people.get(bond.second)}`]), data.bonuses.bondRanks, bondsById);
 	$('bond-panel').hidden = !hasBonds;
-	const tabs = [[0, 'Members'], [1, 'Snapshots']].map(([kind, text]) => { const mine = items.filter((item) => item.kind === kind); return [kind, text, mine.length, mine.filter((item) => item.notes.length).length]; }).filter(([, , count]) => count);
-	tabs.push([2, 'Ranks and bonds', null, 0]);
-	$('tabs').replaceChildren(...tabs.map(([value, text, count, check]) => {
-		const button = make('button', { type: 'button', role: 'tab', value: String(value) }, text, ...(count === null ? [] : [make('span', { className: 'badge', textContent: count })]), ...(check ? [make('span', { className: 'badge warn', textContent: `${check} to check` })] : []));
-		button.addEventListener('click', () => { $('filters').reset(); open(value); });
-		return button;
-	}));
-	open(tabs[0][0]);
+	open(items.some((item) => item.kind === MEMBER) && items.some((item) => item.kind !== MEMBER) ? 'all' : items.length ? String(items[0].kind) : 'ranks');
 }
 
-$('filters').addEventListener('input', refresh);
-$('filters').addEventListener('submit', (event) => event.preventDefault());
-$('filters').addEventListener('reset', () => setTimeout(() => { if (!target) refresh(); }));
+$('tabs').addEventListener('keydown', (event) => {
+	const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key], tabs = [...$('tabs').children], here = tabs.indexOf(document.activeElement);
+	if (!by || here < 0) return;
+	event.preventDefault(); event.stopPropagation();
+	const next = tabs[(here + by + tabs.length) % tabs.length].value; open(next);
+	[...$('tabs').children].find((button) => button.value === next)?.focus();
+});
+document.addEventListener('keydown', (event) => {
+	const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+	if (!by || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || tab === 'ranks' || $('big').open || $('menu').matches(':popover-open') || document.activeElement?.matches('input')) return;
+	event.preventDefault(); turn(by);
+});
+for (const name of ['scroll', 'resize']) addEventListener(name, () => { if ($('menu').matches(':popover-open')) placeMenu(); }, { passive: true });
+addEventListener('beforeunload', (event) => { if (!saved) event.preventDefault(); });
 $('big').addEventListener('click', () => $('big').close());
+$('player').addEventListener('input', () => { $('player').value = $('player').value.replace(/\D/g, ''); edited(); });
 
+$('old-button').addEventListener('click', () => $('old').click());
 $('old').addEventListener('change', async () => {
 	const file = $('old').files[0];
 	if (!file) return;
+	$('old-name').textContent = file.name;
 	const out = $('compare'); out.replaceChildren();
 	const reply = await (await fetch(at('/compare'), { method: 'POST', body: await file.text() })).json();
 	if (!reply.ok) { out.append(make('p', { className: 'note', textContent: 'That file could not be read as an account JSON.' })); return; }
 	for (const part of reply.parts.filter((entry) => entry.compared)) {
-		const name = part.kind === 0 ? 'Members' : 'Snapshots';
+		const name = part.kind === MEMBER ? 'Members' : 'Snapshots';
 		out.append(make('p', { textContent: `${name} missed by this run: ${part.missed.join(', ') || 'none'}` }), make('p', { textContent: `${name} new since that file: ${part.added.join(', ') || 'none'}` }));
 	}
 });
@@ -237,20 +390,21 @@ $('save').addEventListener('click', async () => {
 	$('save').disabled = true;
 	try {
 		const cards = items.map((item) => ({ kind: item.kind, index: item.index, ...Object.fromEntries(VALUES.map((name) => [name, item[name]])) }));
-		const reply = await (await fetch(at('/save'), { method: 'POST', body: JSON.stringify({ playerId: $('player').value.trim(), tgwRank: number($('tgw')), characterRanks: filled(rankInputs), bondRanks: filled(bondInputs), cards }) })).json();
+		const reply = await (await fetch(at('/save'), { method: 'POST', body: JSON.stringify({ playerId: $('player').value.trim(), tgwRank: tgwLevel, characterRanks: filled(ranksById), bondRanks: filled(bondsById), cards }) })).json();
 		savedJson = reply.json ?? ''; $('copy').hidden = !reply.saved;
 		if (reply.saved) {
+			saved = true;
 			say(true, `Saved: ${reply.path}. Now press Copy JSON, then in Haneoka's Team Builder choose Import, then "Paste JSON, a code or a card list".${cards.some((card) => !card.skip) ? '' : ' Haneoka needs at least one card in the file, so this one may be refused there.'}`);
 		} else {
 			say(false, make('ul', {}, ...reply.problems.map((text) => {
 				const place = /^(Member|Snapshot) (\d+)/.exec(text);
 				if (!place) return make('li', { textContent: text });
-				const link = make('button', { type: 'button', textContent: 'Show' });
+				const link = make('button', { type: 'button', className: 'link', textContent: 'Show' });
 				link.addEventListener('click', () => goTo(KINDS.indexOf(place[1]), Number(place[2]) - 1));
 				return make('li', {}, text, ' ', link);
 			})));
 		}
-	} catch { say(false, 'Could not save. Check that Card Sync is still running and that every box holds a whole number.'); }
+	} catch { say(false, 'Could not save. Check that Card Sync is still running.'); }
 	$('save').disabled = false;
 });
 
