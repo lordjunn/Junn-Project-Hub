@@ -29,7 +29,7 @@ One thing happens without a button: if a character has a red `!`, the game claim
 
 **What stays on your PC**
 
-Everything it captures: screenshots, videos and the JSON, which has your player ID in it. They are in the `Captures` folder beside the app. Do not share that folder. The correction page also runs on your PC only. Your data goes to Haneoka only when you paste it there yourself.
+Everything it captures: screenshots, videos and the JSON, which has your player ID in it. They are in the `Captures` folder beside the app. Do not share that folder. Card Sync's own pages also run on your PC only. Your data goes to Haneoka only when you paste it there yourself.
 
 The only things it downloads are Haneoka's public card lists and pictures, and those requests carry no account data.
 
@@ -77,7 +77,11 @@ The only network requests are for Haneoka's public card lists and pictures: gene
 - **List end:** card badges glow while the list is still, so small changes are ignored when looking for the end.
 - **Files:** captures are saved beside the app, not in Documents, because OneDrive often uploads that folder.
 - **Bonds:** heads are visited in character order and each pair is opened once. The page title decides which pair a rank belongs to.
-- **Corrections:** a page on `localhost`, protected by a one-time key, shows each screenshot with its values, 12 cards at a time. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in, and a band button above the names ticks the whole band. Ranks, bonds and band items can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
+- **The page:** the app is used on a page on `localhost`. One server shows that page and the correction page, and every request needs the one-time key in the address and the right host name. Starting, stopping and answering also have to be a POST, so a link cannot do it. The page asks for news with a request that waits until something changes, which also works in a background tab.
+- **Stop and questions:** the run works on its own thread and reports to `RunBoard.cs`, which also holds Stop, Skip and questions. Stop ends the whole run, Skip only the part it names. An answer belongs to one question, so a late click cannot answer the next. While a question is open nothing is tapped.
+- **The small window:** closing it ends the app. When no page has asked for news for 4 seconds after a question or the end of a run, the app opens the page again.
+- **Progress:** characters, bonds and band items have a known total. Cards do not, because the run ends when the first card returns, so the page shows a count without a percentage.
+- **Corrections:** the correction page shows each screenshot with its values, 12 cards at a time. Saved corrections are kept in the app, so they are still there after reading another part. Cards can be searched, filtered and sorted. Choosing a character also finds group snapshots they are in, and a band button above the names ticks the whole band. Ranks, bonds and band items can be sorted and filtered by character or band, and the finished JSON can be copied for pasting. A level cannot go past what the card's training or limit break allows. Unread values stay empty and are left out of the file.
 - **Recording parts:** Android stops a recording at 180 seconds. Long captures are split at about 140 seconds, and a part that ended early is named `-incomplete` and reported.
 
 ## JSON fields
@@ -152,6 +156,14 @@ As of 1 January 2027, 23:08 (UTC+8), with Our Notes 1.3.1 or later on the Global
 | Own JSON only | Drops a route Haneoka already supports |
 | User pages by hand while recording | Smallest change, most work for the user |
 
+For the user interface:
+
+| Approach | Trade-off |
+|---|---|
+| One browser page with a list of parts (chosen) | No extra package size, and one look with the correction page. The page can start a run, so it needs the same key. A small window has to stay open |
+| Browser page, one step at a time | Also no extra size, with less to see during a run |
+| Windows window | Can sit beside other windows, but adds about 43 MB to the app (14 MB zipped), and corrections still open in the browser, so there are two looks to maintain |
+
 ## Current status
 
 Built on 2027-01-01. No release has been published.
@@ -178,8 +190,13 @@ Tried on a Galaxy Tab S7 FE (2560 x 1600) with the same account on 2027-01-02:
 - The 25 band items from that run were pasted into Haneoka's Team Builder as a guest, with one card and a made-up player ID. All 25 levels came in on the right items.
 - A waiting reward raised a character from rank 25 to 26. The app closed the three messages that followed: the reward, Rank Up, and the items the new rank gave.
 
+The page that replaced the console menu was used in a browser at desktop and phone widths with invented data and no device: connecting, two devices, a whole run, a question, Stop, corrections, and closing the app. Its tests need no phone.
+
+On 2027-01-02 it was also used for short runs on the HONOR 200: the player ID, all 25 band items, 3 members and 3 snapshots took 1 minute 56. A notification then covered the title bar while the member list opened, so the page turned yellow and nothing was tapped. Skip ended that part. In the next run, Stop took 2.7 seconds and kept the 5 cards read until then. The correction page opened with those results.
+
 Not tried yet:
 
+- a whole run started from the new page, and the new page with a tablet
 - importing the videos in Haneoka
 - any other phone or tablet, or the Japan server
 - a phone with another screen shape than 20:9

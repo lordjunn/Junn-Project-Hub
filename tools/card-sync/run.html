@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card Sync</title>
+<style>
+	:root { --bg: #17151d; --raised: #211e2a; --field: #16131c; --line: #393442; --edge: #665b87; --text: #f4f0fb; --muted: #c3bdce; --accent: #b8a8ff; --strong: #3f3567; --hover: #51458a; --now: #2d2743; --warn: #ffcf7a; --good: #9be0b0; --stop: #ffc2c2; --stop-line: #ff9c9c; --bar: var(--raised); color-scheme: dark; }
+	* { box-sizing: border-box; }
+	body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: radial-gradient(ellipse at top, #29233b 0, var(--bg) 46rem) no-repeat var(--bg); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
+	/* The whole page changes colour when Card Sync waits for the user, so it can be seen from across the room. */
+	body.alert { --bg: #ffcf7a; --raised: #ffdd9d; --field: #fff3da; --line: #dcab52; --edge: #2b1f00; --text: #2b1f00; --muted: #573f08; --accent: #2b1f00; --strong: #ffe9bf; --hover: #fff3da; --now: #fff0d0; --warn: #7a3b00; --good: #1f5a33; --stop: #8a1c1c; --stop-line: #8a1c1c; --bar: #f6bd5b; color-scheme: light; background: var(--bg); }
+	main { flex: 1; width: 100%; max-width: 84rem; margin: 0 auto; padding: clamp(1rem, 3vw, 2rem); }
+	main[inert] { opacity: .5; } p, h1, h2, ul, ol { margin: 0; } ul, ol { padding: 0; list-style: none; } h2 { font-size: 1rem; margin-bottom: .5rem; } a { color: var(--accent); }
+	button, input { font: inherit; color: inherit; }
+	button, .button { display: inline-block; cursor: pointer; background: transparent; color: var(--text); text-decoration: none; border: 1px solid var(--edge); border-radius: .6rem; padding: .45rem .9rem; } button:hover:not(:disabled), .button:hover { background: #2d2840; } .alert button:hover:not(:disabled) { background: #0001; } button:disabled { opacity: .45; cursor: default; }
+	.main { background: var(--strong); border-color: var(--accent); font-weight: 650; } .main:hover:not(:disabled) { background: var(--hover) !important; }
+	button.link { padding: 0; border: 0; background: none !important; color: var(--accent); text-decoration: underline; font-size: .86rem; }
+	button.stop { border-color: var(--stop-line); color: var(--stop); font-weight: 650; } button.stop:hover:not(:disabled) { background: #4a2530; } .alert button.stop:hover:not(:disabled) { background: #0001; }
+	:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+	.muted { color: var(--muted); } .small { font-size: .86rem; } .good { color: var(--good); } .warn { color: var(--warn); } [hidden] { display: none !important; }
+
+	header { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; margin-bottom: 1.2rem; } h1 { font-size: 1.55rem; letter-spacing: -.02em; }
+	.pages { display: flex; flex-wrap: wrap; gap: .5rem; } .pages > * { border: 1px solid var(--edge); border-radius: 999px; padding: .4rem 1rem; color: var(--text); text-decoration: none; } .pages > a:hover { background: #2d2840; } .pages [aria-current] { background: var(--strong); border-color: var(--accent); font-weight: 650; } .pages [aria-disabled] { opacity: .45; }
+	.badge { margin-left: .4rem; padding: .05rem .5rem; border-radius: 999px; background: #0005; font-size: .8rem; }
+	#device { display: inline-flex; align-items: center; gap: .5rem; margin-left: auto; font-size: .88rem; color: var(--muted); } #device::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--warn); } #device.ready::before { background: var(--good); }
+
+	.cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 1.6rem; align-items: start; }
+	.parts { border: 1px solid var(--line); border-radius: 1rem; background: var(--raised); overflow: hidden; } .parts > li { display: grid; grid-template-columns: minmax(7rem, 1fr) auto; gap: .2rem 1rem; align-items: center; padding: .8rem 1rem; } .parts > li + li { border-top: 1px solid var(--line); } .parts strong { font-weight: 620; } .parts .now { background: var(--now); } .parts .later { color: var(--muted); } .parts .full { grid-column: 1 / -1; } .parts .right { text-align: right; } .right .link { margin-left: .6rem; }
+	.opts { display: flex; flex-wrap: wrap; gap: .4rem 1.3rem; align-items: center; padding-left: 1.9rem; font-size: .9rem; color: var(--muted); } .pair { display: inline-flex; align-items: center; gap: .6rem; }
+	.tick { display: inline-flex; gap: .7rem; align-items: center; cursor: pointer; } .tick input { appearance: none; flex: none; width: 1.2rem; height: 1.2rem; margin: 0; border: 2px solid var(--edge); border-radius: .3rem; background: var(--field); cursor: pointer; } .tick input:checked { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--raised); } .opts .tick { gap: .45rem; } .opts .tick input { width: 1.05rem; height: 1.05rem; }
+	.seg { display: inline-flex; border: 1px solid var(--edge); border-radius: .6rem; overflow: hidden; } .seg button { border: 0; border-radius: 0; padding: .3rem .8rem; font-size: .9rem; } .seg button[aria-pressed="true"] { background: var(--strong); font-weight: 650; opacity: 1; } .seg button:focus-visible { outline-offset: -3px; }
+	.step { display: inline-grid; grid-template-columns: 1.7rem 3rem 1.7rem; border: 1px solid var(--edge); border-radius: .6rem; background: var(--field); overflow: hidden; } .step:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; } .step button { padding: 0; border: 0; border-radius: 0; background: #2a2538; } .step input { min-width: 0; padding: .2rem 0; border: 0; background: transparent; text-align: center; outline: none; } .step:has(:disabled) { opacity: .45; }
+	.bar { height: .45rem; border-radius: 1rem; background: #0006; overflow: hidden; margin-top: .35rem; } .bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .4s; } .bar.open i { width: 30%; animation: slide 1.8s ease-in-out infinite alternate; } @keyframes slide { to { margin-left: 70%; } }
+
+	.side { display: grid; gap: 1.3rem; } .tips li { position: relative; padding: .25rem 0 .25rem 1.1rem; color: var(--muted); font-size: .92rem; } .tips li::before { content: "·"; position: absolute; left: .3rem; color: var(--accent); font-weight: 900; }
+	.shot { display: block; width: 100%; border: .3rem solid #000; border-radius: .8rem; background: #000; } .ready li { padding: .3rem 0; font-size: .93rem; overflow-wrap: anywhere; }
+	.log { max-height: 22rem; overflow: auto; } .log li { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: .4rem; padding: .18rem 0; font-size: .87rem; color: var(--muted); overflow-wrap: anywhere; } .log li.warn { color: var(--warn); } .log time { justify-self: start; border-radius: .3rem; font-variant-numeric: tabular-nums; opacity: .8; cursor: help; } .log time:is(:hover, :focus-visible) { opacity: 1; text-decoration: underline dotted; text-underline-offset: .2rem; }
+	#tip { position: fixed; z-index: 5; padding: .25rem .6rem; border: 1px solid var(--edge); border-radius: .5rem; background: #262233; color: #f4f0fb; font-size: .84rem; box-shadow: 0 .6rem 1.6rem #0008; pointer-events: none; }
+	.steps { max-width: 42rem; } .steps li { display: grid; grid-template-columns: 2rem 1fr; gap: .6rem; padding: .5rem 0; } .steps li > b { display: grid; place-content: center; width: 1.8rem; height: 1.8rem; border: 1px solid var(--edge); border-radius: 50%; font-size: .9rem; }
+	.big { font-size: clamp(1.5rem, 3.5vw, 2.1rem); line-height: 1.15; letter-spacing: -.02em; margin: .6rem 0 .8rem; } .big + p { max-width: 48rem; } .choices { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1rem; }
+	.call { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.6rem 2.4rem; align-items: center; margin: 1.2rem 0 2rem; } .call h2 { margin: 0; font-size: clamp(2rem, 4.5vw, 3.1rem); line-height: 1.05; letter-spacing: -.03em; } .call p { margin: .8rem 0 1.3rem; font-size: 1.12rem; max-width: 46ch; } .call .choices { margin: 0; } .call button { padding: .65rem 1.2rem; font-size: 1.05rem; } .call .main, .call .main:hover:not(:disabled) { background: #2b1f00 !important; color: #fff; }
+
+	#risk { width: 100%; max-width: 84rem; margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2rem) 1rem; font-size: .88rem; color: var(--muted); } #risk summary { cursor: pointer; color: var(--accent); } #risk li { padding: .12rem 0; max-width: 80ch; }
+	#foot { position: sticky; bottom: 0; background: var(--bar); border-top: 1px solid var(--line); } #foot > div { max-width: 84rem; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; padding: .8rem clamp(1rem, 3vw, 2rem); } #say { flex: 1 1 16rem; }
+	@media (max-width: 50rem) { .cols, .call { grid-template-columns: minmax(0, 1fr); } .call { margin-top: .4rem; } #device { margin-left: 0; } .running .side { order: -1; } .running .side .log { max-height: 9rem; } }
+	@media (prefers-reduced-motion: reduce) { .bar.open i { animation: none; } .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+	<header>
+		<h1>Card Sync</h1>
+		<nav class="pages" aria-label="Pages"><span aria-current="page">Read from device</span><a id="check">Check and save</a></nav>
+		<span id="device" role="status"></span>
+	</header>
+	<div id="view"></div>
+</main>
+<details id="risk">
+	<summary>Unofficial fan project, use it at your own risk. What it does and never does</summary>
+	<ul>
+		<li>It takes screenshots, taps and swipes, and records the screen only if you ask for video. It starts the game, installs nothing and changes no settings.</li>
+		<li>It never reads game files, logs or login details, and never presses upgrade, claim, use, gacha or purchase buttons.</li>
+		<li>If a character has a reward waiting, the game claims it by itself when the page opens. That can raise the character's rank.</li>
+		<li>Everything it captures stays on this PC. Do not share the Captures folder. It has your player ID in it.</li>
+		<li>There is an official warning against third-party tools that read the game's files and logs. Card Sync does not read those, but the general advice not to use such tools covers it too.</li>
+		<li>When you are done, turn USB debugging off. The <a href="https://github.com/lordjunn/junn-project-hub/blob/main/docs/projects/our-notes-card-sync.md#read-this-before-you-use-it" target="_blank" rel="noreferrer">full note</a> has the details.</li>
+	</ul>
+</details>
+<div id="foot"><div><span id="left"></span><span id="say" role="status"></span><span id="right"></span></div></div>
+<div id="tip" role="tooltip" hidden></div>
+<script>
+const key = new URLSearchParams(location.search).get('key');
+const at = (path, query = {}) => path + '?' + new URLSearchParams({ key, ...query });
+const $ = (id) => document.getElementById(id);
+const make = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children.filter((child) => child !== null)); return node; };
+const button = (text, click, className = '') => { const node = make('button', { type: 'button', textContent: text, className }); node.addEventListener('click', click); return node; };
+const send = (path, body = {}) => fetch(at(path), { method: 'POST', body: JSON.stringify(body) });
+// A click that does not arrive needs no message of its own: the page notices within seconds when Card Sync was closed.
+const post = (path, body) => send(path, body).catch(() => {});
+const PARTS = {
+	playerId: ['Player ID', 'From your profile screen', .25], tgwLevel: ['T.G.W card level', 'From the Shop screen', .25], bandItems: ['Band items', 'Levels on the Band Enhance pages', 1],
+	ranks: ['Character ranks', 'All characters, one after another', 1], members: ['Member cards', 'Level, training, awakening and skills', 5], snapshots: ['Snapshots', 'Level and limit break', 5]
+};
+const ALL = Object.keys(PARTS), MOST_CARDS = 400, BOND_MINUTES = 7, MINUTES_PER_CARD = 3.5 / 60;
+
+let state = null, view = '', choosing = false, problem = '', lost = false, lineNodes = new Map();
+const chosen = new Set(ALL);
+const options = { server: 'intl', openScreens: true, bonds: true, pieces: true, video: false, limits: { members: { on: false, count: 10 }, snapshots: { on: false, count: 10 } } };
+
+const minutes = (id) => options.limits[id]?.on ? options.limits[id].count * MINUTES_PER_CARD : PARTS[id][2] + (id === 'ranks' && options.bonds ? BOND_MINUTES : 0);
+const about = (time) => time < .9 ? 'under a minute' : `about ${Math.round(time)} minute${Math.round(time) === 1 ? '' : 's'}`;
+const clock = (from, to) => { const seconds = Math.max(0, Math.round((new Date(to) - new Date(from)) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
+const toCheck = () => state.parts.reduce((sum, part) => sum + part.toCheck, 0);
+const hasResults = () => state.parts.some((part) => part.result);
+const cards = (count) => `${count} card${count === 1 ? '' : 's'} to check`;
+
+function tick(text, get, set, extra = {}) {
+	const box = make('input', { type: 'checkbox', checked: get(), ...extra });
+	box.addEventListener('change', () => { set(box.checked); drawFoot(); });
+	return make('label', { className: 'tick' }, box, text);
+}
+
+/** "Only the first 10 cards", with its own buttons instead of the browser's. */
+function limitBox(id) {
+	const limit = options.limits[id], name = PARTS[id][0];
+	const input = make('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', value: limit.count, ariaLabel: `Number of ${name.toLowerCase()}` });
+	const put = (count) => { limit.count = Math.min(Math.max(count || 1, 1), MOST_CARDS); input.value = limit.count; times(); };
+	const less = button('−', () => put(limit.count - 1)), more = button('+', () => put(limit.count + 1));
+	less.ariaLabel = `Fewer ${name.toLowerCase()}`; more.ariaLabel = `More ${name.toLowerCase()}`; less.tabIndex = more.tabIndex = -1;
+	input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 3); if (input.value) { limit.count = Math.min(Math.max(Number(input.value), 1), MOST_CARDS); times(); } });
+	input.addEventListener('change', () => put(Number(input.value)));
+	input.addEventListener('keydown', (event) => { const by = { ArrowUp: 1, ArrowDown: -1 }[event.key]; if (by) { event.preventDefault(); put(limit.count + by); } });
+	const lock = () => { for (const node of [input, less, more]) node.disabled = !limit.on; };
+	lock();
+	return make('span', { className: 'pair' }, tick('Only the first', () => limit.on, (on) => { limit.on = on; lock(); times(); }), make('span', { className: 'step' }, less, input, more));
+}
+
+const times = () => { for (const node of document.querySelectorAll('[data-time]')) node.textContent = about(minutes(node.dataset.time)); drawFoot(); };
+
+function choiceView() {
+	const rows = ALL.map((id) => {
+		const [name, text] = PARTS[id], row = make('li'), extras = make('div', { className: 'opts full', hidden: !chosen.has(id) });
+		if (id === 'ranks') extras.append(tick('Include all bonds (7 more minutes)', () => options.bonds, (on) => { options.bonds = on; times(); }));
+		if (options.limits[id]) extras.append(limitBox(id));
+		const pieces = id === 'members' ? tick('Check Awaken marks against general pieces', () => options.pieces && options.openScreens, (on) => { options.pieces = on; }, { id: 'pieces', disabled: !options.openScreens }) : null;
+		if (pieces) extras.append(pieces);
+		const before = state.parts.find((part) => part.id === id).result;
+		row.append(tick(make('span', {}, make('strong', { textContent: name }), make('br'), make('span', { className: 'muted small', textContent: !before ? text : options.limits[id] ? `Reading again replaces the ${before} before` : `${text} · ${before} before` })), () => chosen.has(id), (on) => { on ? chosen.add(id) : chosen.delete(id); extras.hidden = !on; }),
+			make('span', { className: 'muted small', textContent: about(minutes(id)) }), ...(extras.childElementCount ? [extras] : []));
+		row.children[1].dataset.time = id;
+		return row;
+	});
+	const locked = hasResults() && state.server;
+	if (locked) options.server = state.server;
+	const server = make('div', { className: 'seg', role: 'group', ariaLabel: 'Game server' });
+	for (const [value, name] of [['intl', 'Global'], ['jp', 'Japan']]) {
+		const node = button(name, () => { options.server = value; for (const other of server.children) other.ariaPressed = String(other === node); });
+		node.ariaPressed = String(options.server === value); node.disabled = Boolean(locked); server.append(node);
+	}
+	const side = make('div', { className: 'side' },
+		make('div', {}, make('h2', { textContent: 'Game server' }), server, locked ? make('p', { className: 'muted small', textContent: 'Close and start Card Sync again to read the other server.' }) : null),
+		tick('Open the game\'s screens for me', () => options.openScreens, (on) => { options.openScreens = on; $('pieces').disabled = !on; $('pieces').checked = on && options.pieces; }),
+		tick(make('span', {}, 'Also record video', make('br'), make('span', { className: 'muted small', textContent: 'For Haneoka\'s own importer' })), () => options.video, (on) => { options.video = on; }),
+		make('div', {}, make('h2', { textContent: 'Before you start' }), make('ul', { className: 'tips' }, ...['Set the game\'s text to English.', 'Turn on Do Not Disturb, so notifications do not cover the screen.', 'Leave the device alone until it is done.', 'The times are for about 80 cards of each kind.'].map((text) => make('li', { textContent: text })))));
+	return make('div', { className: 'cols' }, make('ul', { className: 'parts' }, ...rows), side);
+}
+
+function connectView() {
+	const { state: now, choices, problem: trouble } = state.device;
+	if (now === 'several') return make('div', {}, make('h2', { className: 'big', textContent: 'Which device has the game?' }), make('div', { className: 'choices' }, ...choices.map((device) => button(`${device.name} · ${device.serial}`, () => post('/device', { serial: device.serial }), 'main'))));
+	if (now === 'notAllowed') return make('div', {}, make('h2', { className: 'big', textContent: 'Allow this PC on your device' }), make('p', { className: 'muted', textContent: 'The device is connected, but it has not allowed this PC yet. Unlock it and accept the USB debugging message on its screen.' }));
+	if (now === 'problem') return make('div', {}, make('h2', { className: 'big', textContent: 'Card Sync could not look for devices' }), make('p', { className: 'warn', textContent: trouble }));
+	if (now === 'looking') return make('div', {}, make('h2', { className: 'big', textContent: 'Looking for your phone or tablet' }), make('p', { className: 'muted', textContent: 'The first time takes a few seconds.' }));
+	const steps = ['Connect the phone or tablet with a USB cable.', 'Turn on USB debugging in its Developer options. Some phones switch it off when replugged. On Samsung, Auto Blocker can grey it out.', 'Still nothing? Windows may need the phone maker\'s USB driver.'];
+	return make('div', {}, make('h2', { className: 'big', textContent: 'Connect your phone or tablet' }), make('ol', { className: 'steps' }, ...steps.map((text, index) => make('li', {}, make('b', { textContent: index + 1 }), make('span', { textContent: text })))));
+}
+
+/** The list, the picture and the messages of a run, or of the run that just ended. */
+function runView() {
+	const call = make('section', { id: 'call', className: 'call', hidden: true });
+	const side = make('div', { className: 'side' },
+		make('div', { id: 'shot-box', hidden: true }, make('h2', { textContent: 'Last picture taken' })),
+		make('div', { id: 'ready-box', hidden: true }, make('h2', { textContent: 'Ready to upgrade in the game' }), make('ul', { id: 'ready', className: 'ready' }), make('p', { className: 'muted small', textContent: 'Card Sync never upgrades anything for you.' })),
+		make('div', { id: 'video-box', hidden: true }, make('h2', { textContent: 'Videos' }), make('ul', { id: 'videos', className: 'ready' }), make('p', { className: 'muted small', textContent: 'In Haneoka\'s Team Builder, choose Import, then Screenshots or screen recording. It takes one video at a time.' })),
+		make('div', {}, make('h2', { textContent: 'What happened' }), make('ul', { id: 'log', className: 'log' })));
+	lineNodes = new Map();
+	return make('div', {}, call, make('div', { className: 'cols' }, make('ul', { id: 'parts', className: 'parts' }), side));
+}
+
+const shot = make('img', { className: 'shot', alt: 'The device\'s screen as Card Sync last saw it', hidden: true });
+let shotNumber = 0;
+/** One picture at a time: the next is only asked for when the last one has loaded. */
+function drawShot() {
+	if (!state.running || !state.picture || state.picture === shotNumber || shot.dataset.loading) return;
+	shot.dataset.loading = 'yes'; shotNumber = state.picture;
+	shot.src = at('/screen', { n: shotNumber });
+}
+shot.addEventListener('load', () => { delete shot.dataset.loading; shot.hidden = false; drawShot(); });
+shot.addEventListener('error', () => { delete shot.dataset.loading; });
+
+function partRow(part) {
+	const row = make('li', {}, make('strong', { textContent: PARTS[part.id][0] })), right = make('span', { className: 'right' });
+	row.append(right);
+	if (part.state === 'reading') {
+		row.className = 'now';
+		if (state.question) { right.textContent = 'Waiting for you'; right.className = 'right warn'; return row; }
+		const isCards = part.id === 'members' || part.id === 'snapshots';
+		right.textContent = isCards && part.count ? `Card ${part.count}${part.total ? ` of ${part.total}` : ''}` : part.total ? `${part.count} of ${part.total}` : 'Opening the screen';
+		const fill = make('i'), bar = make('div', { className: 'bar full' + (part.total ? '' : ' open') }, fill);
+		if (part.total) fill.style.width = `${Math.min(100, part.count / part.total * 100)}%`;
+		row.append(bar);
+		if (part.detail) row.append(make('span', { className: 'muted small full', textContent: part.detail }));
+		if (isCards && !part.total && part.count) row.append(make('span', { className: 'muted small full', textContent: 'It stops when the first card comes round again, so the total is not known yet.' }));
+		return row;
+	}
+	const result = part.result ? part.result + (part.toCheck ? `, ${part.toCheck} to check` : '') : '';
+	const words = { waiting: 'Next', stopped: 'Stopped partway', skipped: 'Skipped', failed: 'Not complete', notReached: 'Not read', unchosen: result ? '' : 'Not chosen', done: result ? '' : 'Done' }[part.state];
+	const bad = part.toCheck || ['stopped', 'failed', 'skipped'].includes(part.state);
+	right.append(make('span', { className: words && !bad ? '' : bad ? 'warn' : 'good', textContent: [words, result].filter(Boolean).join(': ') }));
+	if (['waiting', 'unchosen', 'notReached'].includes(part.state) && !result) row.className = 'later';
+	if (!state.running) right.append(button(part.result ? 'Read again' : 'Read', () => choose([part.id]), 'link'));
+	return row;
+}
+
+function drawRun() {
+	const asked = state.question;
+	if (($('call').dataset.question ?? '') !== String(asked?.id ?? '')) {
+		$('call').dataset.question = asked?.id ?? '';
+		$('call').hidden = !asked;
+		if (asked) {
+			const part = state.parts.find((entry) => entry.state === 'reading');
+			const go = button('It is open, go on', () => post('/go-on', { question: asked.id }), 'main');
+			$('call').replaceChildren(make('div', { role: 'alert' }, make('h2', { textContent: 'Card Sync needs you' }), make('p', { textContent: asked.text }), make('div', { className: 'choices' }, go, asked.canSkip && part ? button(`Skip ${PARTS[part.id][0]}`, () => post('/skip', { part: part.id })) : null)));
+			scrollTo(0, 0); go.focus({ preventScroll: true });
+		} else { $('call').replaceChildren(); }
+	}
+	// The picture sits beside the question while there is one, and in the side column otherwise.
+	const holder = asked ? $('call') : $('shot-box');
+	if (shot.parentNode !== holder) holder.append(shot);
+	$('shot-box').hidden = Boolean(asked) || !state.running || !state.picture;
+	drawShot();
+	$('parts').replaceChildren(...state.parts.map(partRow));
+	$('ready-box').hidden = state.running || !state.ready.length;
+	$('ready').replaceChildren(...state.ready.map((line) => make('li', {}, make('span', { className: line.sure ? 'good' : 'warn', textContent: `${line.words}: ` }), line.names)));
+	$('video-box').hidden = state.running || !state.recordings.length;
+	$('videos').replaceChildren(...state.recordings.map((path) => make('li', { textContent: path })));
+	// Lines are only added, newest first, so nothing under the mouse is replaced.
+	for (const [id, node] of lineNodes) if (!state.log.some((line) => line.id === id)) { node.remove(); lineNodes.delete(id); }
+	for (const line of state.log) if (!lineNodes.has(line.id)) {
+		const time = make('time', { textContent: clock(state.startedAt, line.at), dateTime: line.at, tabIndex: 0 });
+		const node = make('li', { className: line.warn ? 'warn' : '' }, time, line.text);
+		lineNodes.set(line.id, node); $('log').prepend(node);
+	}
+}
+
+/** The run's own time is shown, and the clock time on hover or focus. */
+function tip(target) {
+	const time = target.closest?.('.log time'), box = $('tip');
+	box.hidden = !time;
+	if (!time) return;
+	box.textContent = new Date(time.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	const place = time.getBoundingClientRect(), size = box.getBoundingClientRect();
+	box.style.left = `${Math.max(8, Math.min(place.left, document.documentElement.clientWidth - size.width - 8))}px`;
+	box.style.top = `${place.top > size.height + 8 ? place.top - size.height - 4 : place.bottom + 4}px`;
+}
+for (const name of ['mouseover', 'focusin']) document.addEventListener(name, (event) => tip(event.target));
+document.addEventListener('focusout', () => { $('tip').hidden = true; });
+document.addEventListener('scroll', () => { $('tip').hidden = true; }, { capture: true, passive: true });
+
+function choose(parts) { if (parts) { chosen.clear(); for (const id of parts) chosen.add(id); } choosing = true; problem = ''; view = ''; draw(); scrollTo(0, 0); }
+
+async function start(node) {
+	node.disabled = true;
+	const limit = (id) => options.limits[id].on ? options.limits[id].count : null;
+	try {
+		const reply = await (await send('/start', { parts: [...chosen], server: options.server, openScreens: options.openScreens, bonds: options.bonds, pieces: options.pieces, video: options.video, memberLimit: limit('members'), snapshotLimit: limit('snapshots') })).json();
+		problem = reply.problem ?? ''; if (!problem) choosing = false;
+	} catch { problem = 'Could not start. Check that Card Sync is still running.'; }
+	node.disabled = false; drawFoot();
+}
+
+let footKind = '';
+function foot(kind, left, right) { if (footKind !== kind) { footKind = kind; $('left').replaceChildren(...left()); $('right').replaceChildren(...right()); } }
+function say(text, className = 'muted') { if ($('say').textContent !== text) $('say').textContent = text; $('say').className = className; }
+
+function drawFoot() {
+	document.querySelector('main').inert = lost;
+	if (lost) { foot('lost', () => [], () => []); say('Card Sync is not running any more. Start it again to go on.', 'warn'); return; }
+	if (view === 'connect') { foot('connect', () => [], () => [button('Look again now', () => post('/look'))]); say('This page looks again every few seconds and goes on by itself.'); return; }
+	if (view === 'choose') {
+		foot('choose', () => [button('', (event) => start(event.currentTarget), 'main')], () => state.startedAt ? [button('Back to the results', () => { choosing = false; draw(); })] : []);
+		const node = $('left').firstChild, time = [...chosen].reduce((sum, id) => sum + minutes(id), 0);
+		node.textContent = chosen.size ? `Read ${chosen.size} part${chosen.size === 1 ? '' : 's'}` : 'Choose a part'; node.disabled = !chosen.size;
+		say(problem || (chosen.size ? about(time) : ''), problem ? 'warn' : 'muted'); return;
+	}
+	if (state.running) {
+		const now = state.parts.find((part) => part.state === 'reading')?.id ?? '';
+		foot(`run ${now} ${state.stopping} ${Boolean(state.question)}`, () => { const node = button(state.stopping ? 'Stopping' : 'Stop reading', () => post('/stop'), 'stop'); node.disabled = state.stopping; return [node]; },
+			() => now && !state.question && !state.stopping ? [button(`Skip ${PARTS[now][0]}`, () => post('/skip', { part: now }))] : []);
+		say(state.stopping ? 'Finishing the current step.' : state.question ? 'Paused. Nothing is tapped while it waits.' : `${clock(state.startedAt, Date.now())} so far. Leave the device alone. What was read is kept if you stop.`); return;
+	}
+	const results = hasResults();
+	foot(`done ${results}`, () => results ? [make('a', { className: 'button main', href: at('/check'), textContent: 'Check and save' })] : [button('Read more parts', () => choose(), 'main')],
+		() => [button('Open the folder', () => post('/folder')), ...(results ? [' ', button('Read more parts', () => choose())] : [])]);
+	const count = toCheck();
+	say(`${state.stoppedByUser ? 'Stopped after' : 'Finished in'} ${clock(state.startedAt, state.endedAt)}. ${results ? count ? `${cards(count)}.` : 'Nothing is marked for checking.' : 'Nothing was read.'}`, count ? 'warn' : '');
+}
+
+function draw() {
+	const { device } = state, ready = device.state === 'ready', results = hasResults();
+	const next = state.running ? 'run' : state.startedAt && !choosing ? 'done' : ready ? 'choose' : 'connect';
+	document.body.className = state.question ? 'alert' : state.running ? 'running' : '';
+	$('device').className = ready ? 'ready' : '';
+	const named = { looking: 'Looking for a device', none: 'No device found', notAllowed: 'Waiting for permission', several: 'Choose a device', ready: `${device.name} connected`, problem: 'No device found' }[device.state];
+	if ($('device').textContent !== named) $('device').textContent = named;
+	const open = results && !state.running, count = toCheck();
+	if (open) { $('check').href = at('/check'); $('check').removeAttribute('aria-disabled'); } else { $('check').removeAttribute('href'); $('check').setAttribute('aria-disabled', 'true'); }
+	$('check').replaceChildren('Check and save', ...(open && count ? [make('span', { className: 'badge', textContent: `${count} to check` })] : []));
+
+	const wanted = next === 'connect' ? `connect ${JSON.stringify(device)}` : next === 'run' || next === 'done' ? `run ${state.startedAt}` : next;
+	if (view !== next || $('view').dataset.shown !== wanted) {
+		const fresh = $('view').dataset.shown !== wanted;
+		view = next;
+		if (fresh) { $('view').dataset.shown = wanted; $('view').replaceChildren(next === 'choose' ? choiceView() : next === 'connect' ? connectView() : runView()); }
+	}
+	if (next === 'run' || next === 'done') drawRun();
+	drawFoot();
+	const now = state.parts.find((part) => part.state === 'reading');
+	document.title = state.question ? '(!) Card Sync needs you' : state.running ? `${now ? `${now.count ? `${now.count}${now.total ? `/${now.total}` : ''} ` : ''}${PARTS[now.id][0]}` : 'Starting'} · Card Sync` : state.startedAt ? `${state.stoppedByUser ? 'Stopped' : 'Finished'} · Card Sync` : 'Card Sync';
+}
+
+/** Each question waits at the app until something changes. This keeps working in a background tab, where timers are slowed down. */
+async function follow() {
+	for (;;) {
+		try {
+			const reply = await fetch(at('/state', { seen: state?.version ?? -1 }));
+			if (!reply.ok) throw new Error();
+			const before = state; state = await reply.json();
+			if (state.running && !before?.running) { choosing = false; shotNumber = 0; shot.hidden = true; }
+			lost = false; draw();
+		} catch {
+			if (!lost) { lost = true; document.title = 'Card Sync was closed'; document.body.className = ''; drawFoot(); }
+			await new Promise((done) => setTimeout(done, 3000));
+		}
+	}
+}
+setInterval(() => { if (state?.running && !lost) drawFoot(); }, 1000);
+// Coming back with the browser's Back button can show an old copy of this page.
+addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
+follow();
+</script>
+</body>
+</html>
